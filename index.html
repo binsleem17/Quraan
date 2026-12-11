@@ -79,7 +79,15 @@ button{font:inherit;cursor:pointer}
 .bar.alert{animation:alert .9s ease-out}
 @keyframes alert{from{background:var(--badbg)}to{background:var(--paper)}}
 @keyframes pulse{from{transform:scale(.9);opacity:.8}to{transform:scale(1.25);opacity:0}}
-@media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok,.bar.alert{animation:none}}
+.kbd{position:sticky;top:0;z-index:6;background:var(--green);padding-block:calc(env(safe-area-inset-top,0px) + 8px) 10px;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+.kbdin{display:grid;gap:6px}
+#kin{width:100%;font:inherit;font-size:16px;line-height:1.5;padding:9px 12px;border-radius:12px;border:2px solid var(--gold);background:var(--paper);color:var(--ink);resize:none;height:3.3em}
+.kbd .msg{color:#fff}
+.kbd .msg .bad{color:#ffb4ae}.kbd .msg .skp{color:#ffd08a}.kbd .msg .good{color:#a6f0c6}
+.kbd.alert{animation:alert2 .9s ease-out}
+@keyframes alert2{from{background:#9b1d16}to{background:var(--green)}}
+.kbdmode main{padding-bottom:65vh}
+@media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok,.bar.alert,.kbd.alert{animation:none}}
 @media (max-width:640px){.barin{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"live live" "score btns"}.controls{width:100%}}
 </style>
 </head>
@@ -95,6 +103,11 @@ button{font:inherit;cursor:pointer}
     </form>
   </div>
 </header>
+<div id="kbd" class="kbd" hidden>
+  <div id="kbdin" class="wrap kbdin">
+    <textarea id="kin" dir="rtl" lang="ar" placeholder="اضغط هني، وبعدين اضغط زر المايك اللي بالكيبورد واقرأ" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="القراءة عن طريق مايك الكيبورد"></textarea>
+  </div>
+</div>
 <main class="wrap">
   <div id="note" class="note" hidden></div>
   <article id="page" class="page hide" aria-live="off"></article>
@@ -102,7 +115,7 @@ button{font:inherit;cursor:pointer}
 </main>
 <footer class="bar">
   <div class="wrap barin">
-    <div class="live"><div id="msg" class="msg">اضغط المايك واقرأ من حفظك</div><div id="heard" class="heard"></div></div>
+    <div id="live" class="live"><div id="msg" class="msg">اضغط المايك واقرأ من حفظك</div><div id="heard" class="heard"></div></div>
     <div id="score" class="score"></div>
     <div class="btns">
       <button id="reset" class="ghost" type="button">من جديد</button>
@@ -122,7 +135,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const digits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const store = { get(k, d) { try { const v = localStorage.getItem('tasmee.' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('tasmee.' + k, v); } catch (e) {} } };
 
-let words = [], els = [], tracker = null, cur = -1, hints = 0, listening = false, eng = null, actx = null;
+let words = [], els = [], tracker = null, cur = -1, hints = 0, listening = false, eng = null, actx = null, kbd = false, finished = false;
+const inArtifact = !!(window.claude && typeof window.claude.use === 'function');
 
 function build() {
   const max = D.ayahs.length;
@@ -144,8 +158,8 @@ function build() {
   $('page').innerHTML = html.join('');
   els = Array.from($('page').querySelectorAll('.w'));
   tracker = new T.Tracker(words.map(w => w.key));
-  hints = 0; cur = -1; $('note').hidden = true;
-  setCur(0); score(); say('اضغط المايك واقرأ من حفظك'); $('heard').textContent = '';
+  hints = 0; cur = -1; finished = false; $('note').hidden = true; $('kin').value = '';
+  setCur(0); score(); say(kbd ? KBD_HINT : 'اضغط المايك واقرأ من حفظك'); $('heard').textContent = '';
 }
 
 function paint(list) {
@@ -164,8 +178,10 @@ function setCur(i) {
   cur = i;
   const el = els[cur]; if (!el) return;
   el.classList.add('cur');
-  const r = el.getBoundingClientRect(), barTop = document.querySelector('.bar').getBoundingClientRect().top;
-  if (r.bottom > barTop - 20 || r.top < 0) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const r = el.getBoundingClientRect(), vv = window.visualViewport;
+  const top = kbd ? $('kbd').getBoundingClientRect().bottom : 0;
+  const bottom = Math.min(document.querySelector('.bar').getBoundingClientRect().top, vv ? vv.offsetTop + vv.height : innerHeight);
+  if (r.top < top + 8 || r.bottom > bottom - 16) window.scrollBy({ top: r.top - (top + (bottom - top) * 0.3), behavior: 'smooth' });
 }
 
 function score() {
@@ -183,7 +199,7 @@ function sayWord(prefix, cls, word, extra) {
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function beep() {
-  const bar = document.querySelector('.bar'); bar.classList.remove('alert'); void bar.offsetWidth; bar.classList.add('alert');
+  for (const bar of [document.querySelector('.bar'), $('kbd')]) { bar.classList.remove('alert'); void bar.offsetWidth; bar.classList.add('alert'); }
   try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
   if (!actx || IOS) return;
   try {
@@ -208,7 +224,9 @@ function handle(r) {
 }
 
 function finish() {
+  if (finished) return; finished = true;
   if (listening && eng) eng.stop();
+  if (kbd) $('kin').blur();
   const c = tracker.counts(), bad = c.wrong + c.skip;
   say(bad ? 'خلصت المقطع — راجع الكلمات الملوّنة' : 'ما شاء الله، تسميع كامل بدون غلط', bad ? 'bad' : 'good');
   const n = $('note'); n.hidden = false;
@@ -234,7 +252,20 @@ const ERR = {
   'unavailable': 'التعرف على الكلام بالعربي مو متوفر هني. افتح الموقع من Chrome',
   'rate_limited': 'المايك مشغول. جرّب بعد شوي'
 };
-function fail(code) { setListening(false); say(ERR[code] || 'صار خطأ بالمايك، جرّب مرة ثانية', 'bad'); }
+function fail(code) {
+  setListening(false);
+  if (inArtifact && ['not-allowed', 'service-not-allowed', 'audio-capture', 'not_granted', 'unavailable'].includes(code)) { setKeyboard(true); say('المايك ما يشتغل هني، استخدم مايك الكيبورد: ' + KBD_HINT, 'bad'); return; }
+  say(ERR[code] || 'صار خطأ بالمايك، جرّب مرة ثانية', 'bad');
+}
+
+// مايك الكيبورد (إملاء الآيفون): يشتغل بأي صفحة
+const KBD_HINT = 'اضغط المربع اللي فوق، خل الكيبورد عربي، واضغط زر المايك اللي بالكيبورد واقرأ';
+function setKeyboard(on) {
+  kbd = on; $('kbd').hidden = !on; $('app').classList.toggle('kbdmode', on);
+  if (on) $('kbdin').appendChild($('msg')); else $('live').prepend($('msg'));
+  if (on) say(KBD_HINT);
+}
+$('kin').addEventListener('input', () => { const k = $('kin'); k.scrollTop = k.scrollHeight; if (!finished) handle(tracker.feed('', k.value)); });
 
 // المتصفح: Web Speech API (Chrome و Safari)
 function makeWeb(SR) {
@@ -285,6 +316,7 @@ if (window.claude && typeof window.claude.use === 'function') {
 }
 
 $('mic').addEventListener('click', () => {
+  if (kbd) { $('kin').focus(); say('اضغط زر المايك اللي بالكيبورد واقرأ'); return; }
   if (listening) { eng && eng.stop(); setListening(false); return; }
   if (!eng) { say('متصفحك ما يدعم التعرف على الصوت. افتح الموقع من Chrome أو Safari', 'bad'); return; }
   if (tracker.done()) build();
@@ -305,6 +337,7 @@ $('page').addEventListener('click', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && listening && eng) { eng.stop(); setListening(false); } });
 
+if (IOS && inArtifact) setKeyboard(true);
 $('from').value = store.get('from', '1'); $('to').value = store.get('to', '5');
 const hide = store.get('hide', '1') === '1'; $('hide').checked = hide; $('page').classList.toggle('hide', hide);
 build();
