@@ -87,7 +87,37 @@ button{font:inherit;cursor:pointer}
 .kbd.alert{animation:alert2 .9s ease-out}
 @keyframes alert2{from{background:#9b1d16}to{background:var(--green)}}
 .kbdmode main{padding-bottom:65vh}
-@media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok,.bar.alert,.kbd.alert{animation:none}}
+.w.wrong,.w.skip,.w.fixed{cursor:pointer}
+.msg.tap,.score.tap{cursor:pointer}
+.msg .more{color:var(--muted);font-weight:400;font-size:14px;margin-inline-start:6px;text-decoration:underline}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20}
+.sheet{position:fixed;inset:auto 0 0 0;z-index:21;background:var(--paper);color:var(--ink);border-radius:22px 22px 0 0;box-shadow:0 -14px 40px rgba(0,0,0,.3);max-height:88vh;overflow:auto;padding-block:16px calc(18px + env(safe-area-inset-bottom,0px));padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.sin{max-width:720px;margin-inline:auto;display:grid;gap:14px}
+.shead{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tag{font-weight:700;font-size:15px;padding:5px 12px;border-radius:999px;background:var(--badbg);color:var(--bad)}
+.tag.skip{background:var(--skipbg);color:var(--skip)}.tag.fixed{background:var(--fixbg);color:var(--fix)}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:var(--ph);color:var(--ink);font-size:22px;line-height:1}
+.pair{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center;margin:0}
+.pair dt{color:var(--muted);font-size:15px;white-space:nowrap}
+.pair dd{margin:0}
+.said{color:var(--bad);font-size:21px;text-decoration:line-through;text-decoration-thickness:2px}
+.said.extra{text-decoration:none;color:var(--fix)}
+.right{font-family:"Amiri Quran","Amiri",serif;font-size:clamp(34px,9vw,44px);line-height:1.9;color:var(--ok)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:12px;padding:9px 14px;min-height:44px}
+.btn:hover{background:var(--ph)}
+.btn.primary{background:var(--green);color:#fff;border-color:transparent}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,.x:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ctx{font-family:"Amiri Quran","Amiri",serif;font-size:clamp(22px,5.5vw,27px);line-height:2.2;background:var(--ph);border-radius:14px;padding:8px 14px;margin:0}
+.ctx mark{background:none;color:var(--ok);box-shadow:0 .14em 0 -.04em var(--ok)}
+.ctx .an{font-size:.8em}
+.snav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.snav .cnt{color:var(--muted);font-size:14px;white-space:nowrap}
+.snav .acts{align-items:center}
+.note .btn{margin-inline-start:8px;min-height:38px;padding:6px 12px;font-size:15px}
+@media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok,.bar.alert,.kbd.alert,.sheet{animation:none}}
 @media (max-width:640px){.barin{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"live live" "score btns"}.controls{width:100%}}
 </style>
 </head>
@@ -111,7 +141,7 @@ button{font:inherit;cursor:pointer}
 <main class="wrap">
   <div id="note" class="note" hidden></div>
   <article id="page" class="page hide" aria-live="off"></article>
-  <p class="legend"><span class="k ok">صح</span><span class="k wrong">غلط</span><span class="k skip">ناقصة</span><span class="k fixed">زيادة أو تردد</span><span>اضغط أي كلمة مخفية عشان تشوفها</span></p>
+  <p class="legend"><span class="k ok">صح</span><span class="k wrong">غلط</span><span class="k skip">ناقصة</span><span class="k fixed">زيادة أو تردد</span><span>اضغط الكلمة الملوّنة عشان تشوف التصحيح، والمخفية عشان تشوفها</span></p>
 </main>
 <footer class="bar">
   <div class="wrap barin">
@@ -123,6 +153,22 @@ button{font:inherit;cursor:pointer}
     </div>
   </div>
 </footer>
+<div id="scrim" class="scrim" hidden></div>
+<section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="stag" hidden>
+  <div class="sin">
+    <div class="shead"><span id="stag" class="tag"></span><button id="sclose" class="x" type="button" aria-label="سكّر">×</button></div>
+    <dl id="spair" class="pair"></dl>
+    <div class="acts">
+      <button id="pword" class="btn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11 5 6.5 8.5H3v7h3.5L11 19V5Zm4.5 3.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2l1.4-1.4Zm2.8-2.8a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8l1.4-1.4Z"/></svg>اسمع الكلمة</button>
+      <button id="payah" class="btn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11 5 6.5 8.5H3v7h3.5L11 19V5Zm4.5 3.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2l1.4-1.4Zm2.8-2.8a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8l1.4-1.4Z"/></svg>اسمع الآية كاملة</button>
+    </div>
+    <p id="sctx" class="ctx"></p>
+    <div class="snav">
+      <button id="sretry" class="btn primary" type="button">أعيد هالآية</button>
+      <div class="acts"><button id="sprev" class="btn" type="button">السابق</button><span id="scnt" class="cnt"></span><button id="snext" class="btn" type="button">التالي</button></div>
+    </div>
+  </div>
+</section>
 </div>
 <script src="data/baqarah.js"></script>
 <script src="engine.js"></script>
@@ -135,7 +181,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const digits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const store = { get(k, d) { try { const v = localStorage.getItem('tasmee.' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('tasmee.' + k, v); } catch (e) {} } };
 
-let words = [], els = [], tracker = null, cur = -1, hints = 0, listening = false, eng = null, actx = null, kbd = false, finished = false;
+let words = [], els = [], tracker = null, cur = -1, hints = 0, listening = false, eng = null, actx = null, kbd = false, finished = false, lastAlert = -1, cardAt = -1;
 const inArtifact = !!(window.claude && typeof window.claude.use === 'function');
 
 function build() {
@@ -150,7 +196,7 @@ function build() {
     if (ay.h) html.push('<span class="hz">' + esc(ay.h) + '</span>');
     ay.u.forEach((u, k) => {
       const [w, mk] = u.split('|'), i = words.length;
-      words.push({ key: T.norm(ay.s[k]), u: w, n: ay.n });
+      words.push({ key: T.norm(ay.s[k]), u: w, n: ay.n, k: k + 1 });
       html.push('<span class="w" data-i="' + i + '">' + esc(w) + '</span>' + (mk ? '<span class="mk">' + esc(mk) + '</span>' : '') + ' ');
     });
     html.push('<span class="an">﴿' + digits(ay.n) + '﴾</span> ');
@@ -158,7 +204,7 @@ function build() {
   $('page').innerHTML = html.join('');
   els = Array.from($('page').querySelectorAll('.w'));
   tracker = new T.Tracker(words.map(w => w.key));
-  hints = 0; cur = -1; finished = false; $('note').hidden = true; $('kin').value = '';
+  hints = 0; cur = -1; finished = false; lastAlert = -1; closeCard(); $('note').hidden = true; $('kin').value = '';
   setCur(0); score(); say(kbd ? KBD_HINT : 'اضغط المايك واقرأ من حفظك'); $('heard').textContent = '';
 }
 
@@ -187,14 +233,17 @@ function setCur(i) {
 function score() {
   const c = tracker.counts();
   $('score').innerHTML = '<span class="c ok"><b>' + (c.ok + c.fixed) + '</b>صح</span><span class="c wrong"><b>' + c.wrong + '</b>غلط</span><span class="c skip"><b>' + c.skip + '</b>ناقصة</span><span class="c"><b>' + hints + '</b>تلميح</span>';
+  $('score').classList.toggle('tap', mistakes().length > 0);
 }
 
-function say(text, cls) { const m = $('msg'); m.textContent = ''; const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; m.appendChild(s); }
+function say(text, cls) { const m = $('msg'); m.textContent = ''; m.classList.remove('tap'); const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; m.appendChild(s); }
 function sayWord(prefix, cls, word, extra) {
   const m = $('msg'); m.textContent = '';
   const s = document.createElement('span'); s.className = cls; s.textContent = prefix; m.appendChild(s);
   const q = document.createElement('q'); q.textContent = word; m.appendChild(q);
   if (extra) m.appendChild(document.createTextNode(extra));
+  const more = document.createElement('span'); more.className = 'more'; more.textContent = 'اضغط للتفاصيل'; m.appendChild(more);
+  m.classList.add('tap');
 }
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -215,7 +264,7 @@ function handle(r) {
   const tail = tracker.lastWords.slice(-7).join(' ');
   $('heard').textContent = tail ? 'أسمع: ' + tail : (listening ? 'أسمعك…' : '');
   if (r.alerts.length) {
-    const i = r.alerts[r.alerts.length - 1], w = words[i];
+    const i = r.alerts[r.alerts.length - 1], w = words[i]; lastAlert = i;
     if (tracker.st[i] === 'wrong') sayWord('انتبه: الصح ', 'bad', w.u, ' (قلت: ' + tracker.heard[i] + ')');
     else sayWord('نسيت كلمة: ', 'skp', w.u);
     beep();
@@ -230,7 +279,8 @@ function finish() {
   const c = tracker.counts(), bad = c.wrong + c.skip;
   say(bad ? 'خلصت المقطع — راجع الكلمات الملوّنة' : 'ما شاء الله، تسميع كامل بدون غلط', bad ? 'bad' : 'good');
   const n = $('note'); n.hidden = false;
-  n.innerHTML = 'خلصت من آية ' + digits($('from').value) + ' إلى ' + digits($('to').value) + ': <b>' + (c.ok + c.fixed) + '</b> كلمة صح، ' + c.wrong + ' غلط، ' + c.skip + ' ناقصة، ' + hints + ' تلميح.';
+  n.innerHTML = 'خلصت من آية ' + digits($('from').value) + ' إلى ' + digits($('to').value) + ': <b>' + (c.ok + c.fixed) + '</b> كلمة صح، ' + c.wrong + ' غلط، ' + c.skip + ' ناقصة، ' + hints + ' تلميح.' + (mistakes().length ? '<button id="review" class="btn primary" type="button">راجع أخطاءك</button>' : '');
+  if ($('review')) $('review').onclick = () => openCard(mistakes()[0]);
 }
 
 function setListening(on) {
@@ -331,11 +381,64 @@ $('range').addEventListener('change', e => {
 });
 $('range').addEventListener('submit', e => e.preventDefault());
 $('page').addEventListener('click', e => {
-  const el = e.target.closest('.w'); if (!el || !$('page').classList.contains('hide')) return;
-  const i = +el.dataset.i; if (tracker.st[i] || el.classList.contains('peek')) return;
+  const el = e.target.closest('.w'); if (!el) return;
+  const i = +el.dataset.i;
+  if (['wrong', 'skip', 'fixed'].includes(tracker.st[i])) { openCard(i); return; }
+  if (!$('page').classList.contains('hide')) return;
+  if (tracker.st[i] || el.classList.contains('peek')) return;
   el.classList.add('peek'); hints++; score();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && listening && eng) { eng.stop(); setListening(false); } });
+
+// بطاقة التصحيح: شنو قلت، شنو الصح، اسمعها، وأعد الآية
+const LABEL = { wrong: 'كلمة غلط', skip: 'كلمة ناقصة', fixed: 'زيادة أو تردد' };
+const player = new Audio();
+const pad = (n, l) => String(n).padStart(l, '0');
+function mistakes() { const out = []; for (let i = 0; i < words.length; i++) if (['wrong', 'skip', 'fixed'].includes(tracker.st[i])) out.push(i); return out; }
+function row(label, node) { const dt = document.createElement('dt'); dt.textContent = label; const dd = document.createElement('dd'); dd.appendChild(node); $('spair').append(dt, dd); }
+function span(cls, text) { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; }
+function openCard(i) {
+  const list = mistakes(); if (!list.length) return;
+  if (!list.includes(i)) i = list[0];
+  cardAt = i;
+  const w = words[i], st = tracker.st[i], pos = list.indexOf(i);
+  $('stag').className = 'tag ' + st; $('stag').textContent = LABEL[st] + ' · آية ' + digits(w.n);
+  $('spair').textContent = '';
+  if (st === 'wrong') { row('قلت', span('said', tracker.heard[i] || '—')); row('الصح', span('right', w.u)); }
+  else if (st === 'skip') { row('نسيت', span('right', w.u)); }
+  else { row('قبلها قلت', span('said extra', tracker.extra[i] || 'شي زيادة')); row('وبعدها', span('right', w.u)); }
+  const ctx = $('sctx'); ctx.textContent = '';
+  words.forEach((x, j) => { if (x.n !== w.n) return; const e = document.createElement(j === i ? 'mark' : 'span'); e.textContent = x.u; ctx.append(e, ' '); });
+  ctx.appendChild(span('an', '﴿' + digits(w.n) + '﴾'));
+  $('scnt').textContent = digits(pos + 1) + ' من ' + digits(list.length);
+  $('sprev').disabled = pos === 0; $('snext').disabled = pos === list.length - 1;
+  $('scrim').hidden = false; $('sheet').hidden = false; $('sclose').focus({ preventScroll: true });
+}
+function closeCard() { $('sheet').hidden = true; $('scrim').hidden = true; cardAt = -1; try { player.pause(); } catch (e) {} }
+function play(url) {
+  if (listening && eng) { eng.stop(); setListening(false); say('وقّفت المايك عشان تسمع. اضغطه عشان تكمّل'); }
+  player.src = url; player.play().catch(() => say('ما قدرت أشغّل الصوت. تأكد من الإنترنت', 'bad'));
+}
+$('pword').addEventListener('click', () => { const w = words[cardAt]; if (w) play('https://audio.qurancdn.com/wbw/' + pad(D.number, 3) + '_' + pad(w.n, 3) + '_' + pad(w.k, 3) + '.mp3'); });
+$('payah').addEventListener('click', () => { const w = words[cardAt]; if (w) play('https://everyayah.com/data/Alafasy_128kbps/' + pad(D.number, 3) + pad(w.n, 3) + '.mp3'); });
+$('sprev').addEventListener('click', () => { const l = mistakes(); openCard(l[l.indexOf(cardAt) - 1]); });
+$('snext').addEventListener('click', () => { const l = mistakes(); openCard(l[l.indexOf(cardAt) + 1]); });
+$('sclose').addEventListener('click', closeCard);
+$('scrim').addEventListener('click', closeCard);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeCard(); });
+$('sretry').addEventListener('click', () => {
+  const n = words[cardAt] && words[cardAt].n; if (!n) return;
+  const s = words.findIndex(x => x.n === n);
+  closeCard();
+  const ch = tracker.rewind(s); paint(ch);
+  for (let j = s; j < els.length; j++) els[j].classList.remove('peek');
+  finished = false; $('note').hidden = true; cur = -1; setCur(s); score();
+  if (kbd) { $('kin').focus(); say('اقرأ آية ' + digits(n) + ' من جديد'); return; }
+  if (!listening && eng) { try { eng.start(); } catch (e) { fail(''); return; } }
+  say('اقرأ آية ' + digits(n) + ' من جديد', 'good');
+});
+$('msg').addEventListener('click', () => { if ($('msg').classList.contains('tap') && tracker.st[lastAlert]) openCard(lastAlert); });
+$('score').addEventListener('click', () => { const l = mistakes(); if (l.length) openCard(l[0]); });
 
 if (IOS && inArtifact) setKeyboard(true);
 $('from').value = store.get('from', '1'); $('to').value = store.get('to', '5');

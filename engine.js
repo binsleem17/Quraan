@@ -120,19 +120,20 @@
     }
     ops.reverse();
 
-    var marks = [], extraFlag = false, lastJ = -1;
+    var marks = [], extraFlag = false, extras = [], lastJ = -1;
     for (var k = 0; k < ops.length; k++) {
       var op = ops[k];
       if (op.t === 'extra') {
         // لو الكلمة الزيادة تكرار لشي قريب (القارئ يعيد) عادي، غير جذي نعلّم الكلمة اللي بعدها
         var g0 = start + lastJ, rep = false;
         for (var q = Math.max(0, g0 - 10); q <= Math.min(keys.length - 1, g0 + 10); q++) if (same(T[op.i], keys[q])) { rep = true; break; }
-        if (!rep) extraFlag = true;
+        if (!rep) { extraFlag = true; extras.push(T[op.i]); }
         continue;
       }
       lastJ = op.j;
-      if (op.t === 'ok') { marks.push({ i: start + op.j, st: extraFlag ? 'fixed' : 'ok' }); extraFlag = false; }
-      else if (op.t === 'wrong') { marks.push({ i: start + op.j, st: 'wrong', heard: T[op.i] }); extraFlag = false; }
+      if (op.t === 'ok') { marks.push({ i: start + op.j, st: extraFlag ? 'fixed' : 'ok', extra: extraFlag ? extras.join(' ') : '' }); }
+      else if (op.t === 'wrong') { marks.push({ i: start + op.j, st: 'wrong', heard: T[op.i] }); }
+      if (op.t !== 'skip') { extraFlag = false; extras = []; }
       else marks.push({ i: start + op.j, st: 'skip' });
     }
     return { end: start + bestJ, marks: marks, cost: bestCost };
@@ -143,6 +144,7 @@
     this.keys = keys;
     this.st = new Array(keys.length).fill('');
     this.heard = new Array(keys.length).fill('');
+    this.extra = new Array(keys.length).fill('');
     this.p = 0;        // كل اللي قبله مثبّت
     this.pe = 0;       // نهاية المعاينة الحالية
     this.consumed = 0; // كم كلمة نهائية من الجلسة الحالية انحسبت
@@ -152,10 +154,10 @@
 
   Tracker.prototype._apply = function (r, commit) {
     var changed = [], i;
-    for (i = this.p; i < this.pe; i++) if (this.st[i]) { this.st[i] = ''; this.heard[i] = ''; changed.push(i); }
+    for (i = this.p; i < this.pe; i++) if (this.st[i]) { this.st[i] = ''; this.heard[i] = ''; this.extra[i] = ''; changed.push(i); }
     for (i = 0; i < r.marks.length; i++) {
       var mk = r.marks[i];
-      this.st[mk.i] = mk.st; this.heard[mk.i] = mk.heard || ''; changed.push(mk.i);
+      this.st[mk.i] = mk.st; this.heard[mk.i] = mk.heard || ''; this.extra[mk.i] = mk.extra || ''; changed.push(mk.i);
     }
     this.pe = Math.max(r.end, this.p);
     if (commit) this.p = this.pe;
@@ -189,8 +191,19 @@
     return { changed: changed, alerts: this._alerts(false) };
   };
 
+  // يرجع لبداية آية عشان القارئ يعيدها (الكلام اللي قبل ينحسب منتهي)
+  Tracker.prototype.rewind = function (s) {
+    var changed = [];
+    for (var i = s; i < this.st.length; i++) {
+      if (this.st[i]) changed.push(i);
+      this.st[i] = ''; this.heard[i] = ''; this.extra[i] = ''; delete this.alerted[i];
+    }
+    this.p = this.pe = s; this.consumed = this.lastWords.length;
+    return changed;
+  };
+
   Tracker.prototype.endSession = function () {
-    this.p = this.pe; this.consumed = 0;
+    this.p = this.pe; this.consumed = 0; this.lastWords = [];
     return { changed: [], alerts: this._alerts(true) };
   };
 
