@@ -150,6 +150,10 @@
     this.consumed = 0; // كم كلمة نهائية من الجلسة الحالية انحسبت
     this.alerted = {};
     this.lastWords = [];
+    this.base = 0;     // جلسة مكمّلة: كم كلمة من أول الجلسة مو لنا
+    this.drop = [];    // كلمات كانت لسا تنكتب لما بدينا، نشيلها لو تكررت بأول الكلام
+    this.raw = null;   // كل كلام الجلسة (عشان نسلّمه للمتتبع اللي بعدنا)
+    this.rawFin = 0;
   }
 
   Tracker.prototype._apply = function (r, commit) {
@@ -178,6 +182,16 @@
     var fin = prep(finalStr, true);
     var int = prep(interimStr, fin.length === 0);
     var all = fin.concat(int), changed = [], cut = 0;
+    this.raw = all; this.rawFin = fin.length;
+    if (this.base || this.drop.length) {
+      // نكمّل على جلسة مايك شغالة: نتجاهل اللي انقال قبل ما نبدأ
+      var s = all.slice(this.base), d = 0;
+      while (d < this.drop.length && d < s.length && same(s[d], this.drop[d])) d++;
+      var off = this.base + d;
+      if (s.length > this.drop.length || d < Math.min(this.drop.length, s.length)) { this.base = off; this.drop = []; }
+      all = all.slice(off);
+      fin = fin.slice(Math.min(off, fin.length));
+    }
     // نثبّت الكلام القديم أول بأول عشان تبقى الحسبة خفيفة
     if (fin.length - this.consumed >= 30) cut = fin.length;
     else if (all.length - this.consumed > 60) cut = all.length - 15;
@@ -219,10 +233,20 @@
     return changed;
   };
 
+  // متتبع جديد يكمّل على نفس جلسة المايك (المايك ما وقف)
+  Tracker.prototype.carry = function (prev) {
+    if (prev.raw) { this.base = prev.rawFin; this.drop = prev.raw.slice(prev.rawFin); }
+    else { this.base = prev.base; this.drop = prev.drop.slice(); }
+  };
+
   Tracker.prototype.endSession = function () {
     this.p = this.pe; this.consumed = 0; this.lastWords = [];
+    this.base = 0; this.drop = []; this.raw = null; this.rawFin = 0;
     return { changed: [], alerts: this._alerts(true) };
   };
+
+  // تنبيهات آخر كلمة (ما جت بعدها كلمة تأكدها)
+  Tracker.prototype.flush = function () { return this._alerts(true); };
 
   Tracker.prototype.done = function () { return this.keys.length > 0 && this.pe >= this.keys.length; };
 

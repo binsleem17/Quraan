@@ -20,6 +20,7 @@
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{background:var(--green)}
 body{margin:0;color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
 #app{min-height:100vh}
@@ -43,8 +44,8 @@ main{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}
 .w.fixed{--hl:var(--fixbg)}
 .w.peek{color:var(--muted)}
 .w.cur{box-shadow:0 .18em 0 -.06em var(--gold)}
-.hide .w:not(.ok):not(.wrong):not(.skip):not(.fixed):not(.peek){color:transparent;background:linear-gradient(var(--ph),var(--ph)) 50% 60%/100% 52% no-repeat;cursor:pointer}
-.hide .w:not(.ok):not(.wrong):not(.skip):not(.fixed):not(.peek)+.mk{visibility:hidden}
+.hide .w:not(.ok):not(.wrong):not(.skip):not(.fixed):not(.peek),.w.hid:not(.ok):not(.wrong):not(.skip):not(.fixed):not(.peek){color:transparent;background:linear-gradient(var(--ph),var(--ph)) 50% 60%/100% 52% no-repeat;cursor:pointer}
+.hide .w:not(.ok):not(.wrong):not(.skip):not(.fixed):not(.peek)+.mk,.w.hid:not(.ok):not(.wrong):not(.skip):not(.fixed):not(.peek)+.mk{visibility:hidden}
 .mk{color:var(--gold);font-size:.75em}
 .an{color:var(--gold);font-size:.82em;white-space:nowrap;margin-inline:.15em}
 .hz{color:var(--gold);margin-inline-end:.2em}
@@ -130,21 +131,53 @@ button{font:inherit;cursor:pointer}
 .wc{grid-area:c;color:var(--muted);font-size:13px}
 .wlist .btn{grid-area:b}
 .wempty{color:var(--muted);margin:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tabs{display:inline-flex;gap:4px;padding:4px;border-radius:14px;background:rgba(255,255,255,.12)}
+.tabs button{border:0;background:none;color:#fff;font-size:clamp(20px,4.6vw,24px);font-weight:700;line-height:1.2;padding:6px 20px;border-radius:10px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--paper);color:var(--ink)}
+.tabs button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#range{display:contents}#hzctl{display:none}
+.hifz #range{display:none}.hifz #hzctl{display:contents}.hifz .score{display:none}
+.hzp{display:none;background:var(--paper);border-radius:18px;padding:14px 18px;margin-bottom:12px;gap:10px;box-shadow:inset 0 0 0 1px var(--line)}
+.hifz .hzp{display:grid}
+.hzh{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.hzt{margin:0;font-size:22px;line-height:1.25}
+.hzc{color:var(--muted);font-size:14px}
+.hzl{margin:0;font-size:18px;font-weight:600;line-height:1.5}
+.dots{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.dots li{width:10px;height:10px;border-radius:50%;background:var(--ph)}
+.dots li.on{background:var(--ok)}
+.dots li.now{background:var(--gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 35%,transparent)}
+.dots li.pg{flex:1;width:auto;height:8px;border-radius:99px;overflow:hidden}
+.dots li.pg i{display:block;block-size:100%;min-inline-size:8px;background:var(--ok);border-radius:inherit}
+.hzp .acts .btn{font-size:15px}
+.cw{color:var(--muted)}
+.w.say{color:var(--gold);box-shadow:0 .2em 0 -.05em var(--gold)}
 @media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok,.bar.alert,.kbd.alert,.sheet{animation:none}}
-@media (max-width:640px){.barin{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"live live" "score btns"}.controls{width:100%}}
+@media (max-width:640px){.barin{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"live live" "score btns"}.ctl{width:100%}}
 </style>
 </head>
 <body>
 <div id="app" dir="rtl" lang="ar">
 <header class="top">
   <div class="wrap">
-    <div><h1>تسميع</h1><span class="sura">سورة البقرة</span></div>
-    <form id="range" class="controls" autocomplete="off">
-      <label>من آية <input id="from" type="number" inputmode="numeric" min="1" max="286" value="1"></label>
-      <label>إلى <input id="to" type="number" inputmode="numeric" min="1" max="286" value="5"></label>
-      <label class="chk"><input id="hide" type="checkbox" checked> أخفي الآيات</label>
+    <div>
+      <h1 class="vh">تسميع وحفظ القرآن</h1>
+      <div class="tabs" role="tablist" aria-label="الوضع"><button id="tab-t" role="tab" type="button" aria-selected="true">تسميع</button><button id="tab-h" role="tab" type="button" aria-selected="false">حفظ</button></div>
+      <span class="sura">سورة البقرة</span>
+    </div>
+    <div class="ctl">
+      <form id="range" class="controls" autocomplete="off">
+        <label>من آية <input id="from" type="number" inputmode="numeric" min="1" max="286" value="1"></label>
+        <label>إلى <input id="to" type="number" inputmode="numeric" min="1" max="286" value="5"></label>
+        <label class="chk"><input id="hide" type="checkbox" checked> أخفي الآيات</label>
+      </form>
+      <form id="hzctl" class="controls" autocomplete="off">
+        <label>الآية <input id="hn" type="number" inputmode="numeric" min="1" max="286" value="1"></label>
+      </form>
       <button id="weakbtn" class="chk wbtn" type="button">كلماتي الصعبة</button>
-    </form>
+    </div>
   </div>
 </header>
 <div id="kbd" class="kbd" hidden>
@@ -153,6 +186,12 @@ button{font:inherit;cursor:pointer}
   </div>
 </div>
 <main class="wrap">
+  <section id="hzp" class="hzp" aria-labelledby="hzt">
+    <div class="hzh"><h2 id="hzt" class="hzt"></h2><span id="hzc" class="hzc"></span></div>
+    <ol id="hzd" class="dots" aria-hidden="true"></ol>
+    <p id="hzl" class="hzl" aria-live="polite"></p>
+    <div id="hza" class="acts"></div>
+  </section>
   <div id="note" class="note" hidden></div>
   <article id="page" class="page hide" aria-live="off"></article>
   <p class="legend"><span class="k ok">صح</span><span class="k wrong">غلط</span><span class="k skip">ناقصة</span><span class="k fixed">زيادة أو تردد</span><span class="k weak">كلمة تغلط فيها عادةً</span><span>اضغط الكلمة الملوّنة عشان تشوف التصحيح، والمخفية عشان تشوفها</span></p>
@@ -193,6 +232,7 @@ button{font:inherit;cursor:pointer}
 </section>
 </div>
 <script src="data/baqarah.js"></script>
+<script src="data/baqarah-timing.js"></script>
 <script src="engine.js"></script>
 <script>
 {
@@ -205,7 +245,36 @@ const store = { get(k, d) { try { const v = localStorage.getItem('tasmee.' + k);
 
 let credited = new Set(), warned = new Set();
 let words = [], els = [], tracker = null, cur = -1, hints = 0, listening = false, eng = null, actx = null, kbd = false, finished = false, lastAlert = -1, cardAt = -1;
+let mode = 'tasmee', hz = null, hzTimer = 0;
 const inArtifact = !!(window.claude && typeof window.claude.use === 'function');
+
+// يرسم الكلمات: t = نتابعها بالمايك، h = مخفية، والباقي سياق باهت
+function render(desc) {
+  words = []; const html = [];
+  for (const d of desc) {
+    if (d.more) { html.push('<span class="cw">…</span>'); continue; }
+    const ay = D.ayahs[d.n - 1], [w, mk] = ay.u[d.k].split('|'), m = mk ? '<span class="mk">' + esc(mk) + '</span>' : '';
+    if (d.k === 0 && ay.h) html.push('<span class="hz">' + esc(ay.h) + '</span>');
+    if (d.t) {
+      const i = words.length;
+      words.push({ key: T.norm(ay.s[d.k]), u: w, n: d.n, k: d.k + 1 });
+      html.push('<span class="w' + (d.h ? ' hid' : '') + '" data-i="' + i + '">' + esc(w) + '</span>' + m + ' ');
+    } else html.push('<span class="cw">' + esc(w) + '</span>' + m + ' ');
+    if (d.k === ay.u.length - 1) html.push('<span class="an">﴿' + digits(d.n) + '﴾</span> ');
+  }
+  $('page').innerHTML = html.join('');
+  els = Array.from($('page').querySelectorAll('.w'));
+}
+
+// متتبع جديد للكلمات المرسومة (prev: نكمّل على نفس جلسة المايك)
+function fresh(prev) {
+  tracker = new T.Tracker(words.map(w => w.key));
+  if (prev) tracker.carry(prev);
+  markWeak();
+  practice = null; clearTimeout(prTimer); clearTimeout(hzTimer);
+  hints = 0; cur = -1; finished = false; lastAlert = -1; credited = new Set(); warned = new Set(); closeCard(); $('note').hidden = true;
+  setCur(0); score();
+}
 
 function build() {
   const max = D.ayahs.length;
@@ -213,24 +282,10 @@ function build() {
   let b = Math.min(max, Math.max(a, parseInt($('to').value, 10) || a));
   $('from').value = a; $('to').value = b;
   store.set('from', a); store.set('to', b);
-  words = []; const html = [];
-  for (const ay of D.ayahs) {
-    if (ay.n < a || ay.n > b) continue;
-    if (ay.h) html.push('<span class="hz">' + esc(ay.h) + '</span>');
-    ay.u.forEach((u, k) => {
-      const [w, mk] = u.split('|'), i = words.length;
-      words.push({ key: T.norm(ay.s[k]), u: w, n: ay.n, k: k + 1 });
-      html.push('<span class="w" data-i="' + i + '">' + esc(w) + '</span>' + (mk ? '<span class="mk">' + esc(mk) + '</span>' : '') + ' ');
-    });
-    html.push('<span class="an">﴿' + digits(ay.n) + '﴾</span> ');
-  }
-  $('page').innerHTML = html.join('');
-  els = Array.from($('page').querySelectorAll('.w'));
-  tracker = new T.Tracker(words.map(w => w.key));
-  markWeak();
-  practice = null; clearTimeout(prTimer);
-  hints = 0; cur = -1; finished = false; lastAlert = -1; credited = new Set(); warned = new Set(); closeCard(); $('note').hidden = true; $('kin').value = '';
-  setCur(0); score(); say(kbd ? KBD_HINT : 'اضغط المايك واقرأ من حفظك'); $('heard').textContent = '';
+  const desc = [];
+  for (let n = a; n <= b; n++) D.ayahs[n - 1].u.forEach((_, k) => desc.push({ n, k, t: 1 }));
+  render(desc); fresh(null); $('kin').value = '';
+  say(kbd ? KBD_HINT : 'اضغط المايك واقرأ من حفظك'); $('heard').textContent = '';
 }
 
 function paint(list) {
@@ -243,16 +298,20 @@ function paint(list) {
   }
 }
 
+function reveal(el) {
+  const r = el.getBoundingClientRect(), vv = window.visualViewport;
+  const top = kbd ? $('kbd').getBoundingClientRect().bottom : 0;
+  const bottom = Math.min(document.querySelector('.bar').getBoundingClientRect().top, vv ? vv.offsetTop + vv.height : innerHeight);
+  if (r.top < top + 8 || r.bottom > bottom - 16) window.scrollBy({ top: r.top - (top + (bottom - top) * 0.3), behavior: 'smooth' });
+}
+
 function setCur(i) {
   if (i === cur) return;
   if (els[cur]) els[cur].classList.remove('cur');
   cur = i;
   const el = els[cur]; if (!el) return;
   el.classList.add('cur');
-  const r = el.getBoundingClientRect(), vv = window.visualViewport;
-  const top = kbd ? $('kbd').getBoundingClientRect().bottom : 0;
-  const bottom = Math.min(document.querySelector('.bar').getBoundingClientRect().top, vv ? vv.offsetTop + vv.height : innerHeight);
-  if (r.top < top + 8 || r.bottom > bottom - 16) window.scrollBy({ top: r.top - (top + (bottom - top) * 0.3), behavior: 'smooth' });
+  reveal(el);
   warnNear();
 }
 
@@ -273,6 +332,7 @@ function sayWord(prefix, cls, word, extra) {
 }
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/i.test(navigator.userAgent);
 function beep() {
   for (const bar of [document.querySelector('.bar'), $('kbd')]) { bar.classList.remove('alert'); void bar.offsetWidth; bar.classList.add('alert'); }
   try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
@@ -298,6 +358,7 @@ function handle(r) {
     else sayWord('نسيت كلمة: ', 'skp', w.u);
     beep();
   }
+  if (mode === 'hifz' && hz) { hzCheck(); return; }
   if (practice && tracker.pe >= practice.e) {
     clearTimeout(prTimer);
     const last = tracker.st[practice.e - 1];
@@ -368,7 +429,7 @@ function makeWeb(SR) {
       for (let i = 0; i < e.results.length; i++) {
         const r = e.results[i], tx = (r[0] && r[0].transcript || '').trim(); if (!tx) continue;
         const last = segs[segs.length - 1];
-        if (last && last.f && r.isFinal && tx.startsWith(last.tx)) { segs[segs.length - 1] = { tx, f: true }; continue; } // أندرويد يكرر النص
+        if (ANDROID && last && last.f && r.isFinal && tx.length > last.tx.length && tx.startsWith(last.tx)) { segs[segs.length - 1] = { tx, f: true }; continue; } // أندرويد يكرر النص
         segs.push({ tx, f: r.isFinal });
       }
       handle(tracker.feed(segs.filter(s => s.f).map(s => s.tx).join(' '), segs.filter(s => !s.f).map(s => s.tx).join(' ')));
@@ -412,14 +473,21 @@ if (window.claude && typeof window.claude.use === 'function') {
 }
 
 $('mic').addEventListener('click', () => {
-  if (kbd) { $('kin').focus(); say('اضغط زر المايك اللي بالكيبورد واقرأ'); return; }
+  if (kbd) { if (mode === 'hifz' && !hzBeforeMic()) return; $('kin').focus(); say('اضغط زر المايك اللي بالكيبورد واقرأ'); return; }
   if (listening) { eng && eng.stop(); setListening(false); if (practice) endPractice(false); return; }
   if (!eng) { say('متصفحك ما يدعم التعرف على الصوت. افتح الموقع من Chrome أو Safari', 'bad'); return; }
-  if (tracker.done()) build();
+  if (mode === 'hifz') { if (!hzBeforeMic()) return; }
+  else if (tracker.done()) build();
   try { eng.start(); } catch (e) { fail(''); return; }
   if (!IOS) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume && actx.resume(); } catch (e) {} }
 });
-$('reset').addEventListener('click', () => { if (listening && eng) { eng.stop(); setListening(false); } build(); });
+$('reset').addEventListener('click', () => {
+  if (listening && eng) { eng.stop(); setListening(false); }
+  if (mode !== 'hifz' || !hz) { build(); return; }
+  stopAudio(); if (hz.done) return;
+  if (hz.review) hz.revDone = false;
+  hzMount(false); hzHint();
+});
 $('range').addEventListener('change', e => {
   if (e.target.id === 'hide') { $('page').classList.toggle('hide', e.target.checked); store.set('hide', e.target.checked ? '1' : '0'); return; }
   if (listening && eng) { eng.stop(); setListening(false); }
@@ -430,9 +498,10 @@ $('page').addEventListener('click', e => {
   const el = e.target.closest('.w'); if (!el) return;
   const i = +el.dataset.i;
   if (['wrong', 'skip', 'fixed'].includes(tracker.st[i])) { openCard(i); return; }
-  if (!$('page').classList.contains('hide')) return;
+  if (!$('page').classList.contains('hide') && !el.classList.contains('hid')) return;
   if (tracker.st[i] || el.classList.contains('peek')) return;
   el.classList.add('peek'); hints++; score();
+  if (mode === 'hifz' && hz && !hz.review) say('عادي تشوفها، بس بنعيد هالخطوة بعدها من حفظك', 'skp');
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && listening && eng) { eng.stop(); setListening(false); if (practice) endPractice(false); } });
 
@@ -459,10 +528,12 @@ function openCard(i) {
   ctx.appendChild(span('an', '﴿' + digits(w.n) + '﴾'));
   $('scnt').textContent = digits(pos + 1) + ' من ' + digits(list.length);
   $('sprev').disabled = pos === 0; $('snext').disabled = pos === list.length - 1;
+  $('sretry').hidden = mode === 'hifz';
   $('scrim').hidden = false; $('sheet').hidden = false; $('sclose').focus({ preventScroll: true });
 }
-function closeCard() { $('sheet').hidden = true; $('scrim').hidden = true; cardAt = -1; try { player.pause(); } catch (e) {} }
+function closeCard() { $('sheet').hidden = true; $('scrim').hidden = true; cardAt = -1; if (!hzAud) { try { player.pause(); } catch (e) {} } }
 function play(url) {
+  stopAudio();
   if (listening && eng) { eng.stop(); setListening(false); say('وقّفت المايك عشان تسمع. اضغطه عشان تكمّل'); }
   player.src = url; player.play().catch(() => say('ما قدرت أشغّل الصوت. تأكد من الإنترنت', 'bad'));
 }
@@ -544,7 +615,7 @@ function openWeak() {
     const r = weak[id], li = document.createElement('li');
     li.append(span('wa', 'آية ' + digits(n)), span('ww', ay.u[k - 1].split('|')[0]), span('wc', 'غلطت ' + times(r.c) + ' · صح ' + digits(r.s || 0) + ' من ٣ أيام'));
     const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'سمّعها';
-    b.onclick = () => { if (listening && eng) { eng.stop(); setListening(false); } $('from').value = n; $('to').value = n; closeWeak(); build(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    b.onclick = () => { closeWeak(); tasmeeRange(n, n); };
     li.appendChild(b); list.appendChild(li);
   }
   $('wclear').textContent = 'امسح السجل'; $('wclear').dataset.sure = ''; $('wclear').hidden = !ids.length;
@@ -560,10 +631,343 @@ $('wclear').addEventListener('click', () => {
   saveWeak(); markWeak(); openWeak();
 });
 
+// ===== وضع الحفظ: اسمع، اقرأ، نخفي شوي شوي، اربط، وباجر نراجع =====
+const MKEY = 'mem.v1', TIMES = 3;
+let mem = { last: 0, days: {}, rev: '', cur: null };
+try { const m = JSON.parse(store.get(MKEY, 'null')); if (m && typeof m === 'object') Object.assign(mem, m); } catch (e) {}
+if (!mem.days || typeof mem.days !== 'object') mem.days = {};
+const saveMem = () => store.set(MKEY, JSON.stringify(mem));
+const dkey = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2); };
+let hzAud = null, sayEl = null;
+
+// الآية الطويلة تنقسم مقاطع (٨-١٤ كلمة)، ويفضّل القطع عند علامة وقف
+function segsOf(n) {
+  const u = D.ayahs[n - 1].u, L = u.length, out = [];
+  let s = 0;
+  while (L - s > 15) {
+    let cut = -1, best = 99;
+    for (let e = s + 8; e <= Math.min(s + 14, L - 5); e++) if (u[e - 1].includes('|')) { const d = Math.abs(e - s - 11); if (d < best) { best = d; cut = e; } }
+    if (cut < 0) { const rest = L - s; cut = s + Math.round(rest / Math.ceil(rest / 12)); }
+    out.push([s, cut]); s = cut;
+  }
+  out.push([s, L]);
+  return out;
+}
+
+// خطوات حفظ الآية: لكل مقطع اسمع، اقرأ، نخفي الثلث، الثلثين، الكل. وبالأخير نربطها باللي قبلها
+function plan(n) {
+  const sg = segsOf(n), L = D.ayahs[n - 1].u.length, st = [];
+  sg.forEach(([s, e], k) => {
+    const g = sg.length > 1 ? k : -1;
+    st.push({ t: 'listen', s, e, g }, { t: 'read', s, e, g });
+    if (e - s >= 4) st.push({ t: 'h1', s, e, g }, { t: 'h2', s, e, g });
+    st.push({ t: 'full', s: k ? sg[k - 1][0] : s, e, g });
+  });
+  if (sg.length > 2) st.push({ t: 'full', s: 0, e: L, g: -2 });
+  if (n > 1) st.push({ t: 'link', s: 0, e: L, g: -1 });
+  return st;
+}
+
+// الكلمات المخفية: نفس الاختيار كل مرة، والثلثين فيها الثلث، وأول كلمة تبقى ظاهرة
+function hidSet(x, n) {
+  if (x.t === 'full' || x.t === 'link') return null;
+  if (x.t !== 'h1' && x.t !== 'h2') return new Set();
+  const idx = []; for (let k = x.s + 1; k < x.e; k++) idx.push(k);
+  let seed = n * 7919 + x.s * 31 + 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  return new Set(idx.slice(0, Math.min(idx.length, Math.round((x.e - x.s) * (x.t === 'h1' ? 1 : 2) / 3))));
+}
+
+function stepText(x) {
+  const seg = x.g >= 0 ? 'المقطع ' + digits(x.g + 1) + ' من ' + digits(hz.segs) + ': ' : '';
+  if (x.t === 'listen') return seg + 'اسمعها ' + digits(TIMES) + ' مرات وتابع الكلمات';
+  if (x.t === 'read') return seg + 'اقرأها وانت تشوفها';
+  if (x.t === 'h1') return seg + 'خفّيت ثلث الكلمات. اقرأها كاملة';
+  if (x.t === 'h2') return seg + 'خفّيت ثلثين الكلمات. اقرأها كاملة';
+  if (x.t === 'full') return x.g === -2 ? 'الآية كاملة من حفظك' : x.g > 0 ? 'المقطع ' + digits(x.g) + ' و' + digits(x.g + 1) + ' مع بعض من حفظك' : seg + 'كلها مخفية. اقرأها من حفظك';
+  return 'اربطها: اقرأ آية ' + digits(hz.n - 1) + ' و' + digits(hz.n) + ' من حفظك';
+}
+
+function hzLoad(n, i) {
+  n = Math.min(D.ayahs.length, Math.max(1, Math.floor(+n) || 1));
+  const steps = plan(n);
+  hz = Object.assign(hz || {}, { n, steps, i: Math.min(Math.max(0, Math.floor(+i) || 0), steps.length - 1), segs: segsOf(n).length, done: false, fails: 0 });
+  $('hn').value = n;
+  mem.cur = { n, i: hz.i }; saveMem();
+}
+
+// مراجعة: آخر يوم قبل اليوم حفظت فيه شي، إذا ما راجعته اليوم
+function reviewRange() {
+  const td = dkey();
+  if (mem.rev === td) return null;
+  const days = Object.keys(mem.days).filter(d => d < td && Array.isArray(mem.days[d]) && mem.days[d].length).sort();
+  if (!days.length) return null;
+  const list = mem.days[days[days.length - 1]];
+  return [Math.min(...list), Math.max(...list)];
+}
+
+function hzOpen() {
+  const c = mem.cur;
+  hz = null;
+  hzLoad(c && c.n ? c.n : (mem.last || 0) + 1, c ? c.i : 0);
+  const rv = reviewRange();
+  if (rv) { hz.review = rv; hz.revDone = false; }
+  hzMount(false); hzHint();
+}
+
+function hzMount(carry) {
+  const prev = carry && (listening || kbd) ? tracker : null, x = hz.steps[hz.i], n = hz.n, desc = [];
+  const all = a => D.ayahs[a - 1].u.forEach((_, k) => desc.push({ n: a, k, t: 1, h: 1 }));
+  if (hz.review) for (let a = hz.review[0]; a <= hz.review[1]; a++) all(a);
+  else if (x.t === 'link') { all(n - 1); all(n); }
+  else {
+    const hs = hidSet(x, n);
+    for (let k = 0; k < x.e; k++) desc.push(k < x.s ? { n, k } : { n, k, t: 1, h: hs === null || hs.has(k) });
+    if (x.e < D.ayahs[n - 1].u.length) desc.push({ more: 1 });
+  }
+  render(desc); fresh(prev);
+  if (!hz.review && x.t === 'listen') setCur(-1);
+  $('heard').textContent = listening ? 'أسمعك…' : '';
+  hzPanel();
+}
+
+function hzHint() {
+  if (!hz || hz.done) return;
+  if (hz.review) { if (!hz.revDone) say(listening ? 'سمّع من حفظك…' : 'اضغط المايك وسمّع من حفظك', listening ? 'good' : ''); return; }
+  if (hz.steps[hz.i].t === 'listen') say(hzAud ? 'اسمع وتابع الكلمات…' : 'اضغط «اسمعها»، أو المايك لو تبي تقرأ على طول', hzAud ? 'good' : '');
+  else say(listening ? 'اقرأ…' : 'اضغط المايك واقرأ', listening ? 'good' : '');
+}
+
+function hzPanel() {
+  if (!hz) return;
+  const x = hz.steps[hz.i], acts = [];
+  let title, count = '', text;
+  if (hz.review) {
+    const [a, b] = hz.review;
+    title = 'مراجعة ' + (a === b ? 'آية ' + digits(a) : 'آية ' + digits(a) + ' – ' + digits(b));
+    count = 'بعدها: آية ' + digits(hz.n);
+    if (!hz.revDone) { text = 'قبل الجديد: سمّع اللي حفظته آخر مرة من حفظك'; acts.push(['skiprev', 'تخطّى المراجعة', 0, hzAfterReview]); }
+    else {
+      text = hz.revBad ? 'خلصت المراجعة وفيها ' + digits(hz.revBad) + ' غلط. اضغط الكلمة الملوّنة تشوف التصحيح' : 'ما شاء الله! مراجعتك بدون غلط';
+      acts.push(['cont', 'كمّل للحفظ الجديد', 1, hzAfterReview], ['redo', 'أعيد المراجعة', 0, () => { hz.revDone = false; hzMount(false); hzHint(); }]);
+    }
+  } else if (hz.done) {
+    const td = (mem.days[dkey()] || []).slice().sort((p, q) => p - q);
+    title = 'حفظت آية ' + digits(hz.n) + ' ✓';
+    text = 'ما شاء الله! حفظك اليوم: ' + (td.length === 1 ? 'آية ' : 'الآيات ') + td.map(digits).join('، ');
+    if (hz.n < D.ayahs.length) acts.push(['nextayah', 'الآية الجاية: ' + digits(hz.n + 1), 1, () => { hzLoad(hz.n + 1, 0); hzGo(0, { auto: true }); }]);
+    if (td.length) acts.push(['tasmee', 'سمّع حفظ اليوم', 0, () => tasmeeRange(td[0], td[td.length - 1])]);
+  } else {
+    title = 'آية ' + digits(hz.n);
+    count = 'الخطوة ' + digits(hz.i + 1) + ' من ' + digits(hz.steps.length);
+    text = stepText(x);
+    if (hzAud && hzAud.left > 1 && x.t === 'listen') text += ' (باقي ' + digits(hzAud.left - 1) + ')';
+    acts.push(hzAud ? ['play', 'وقّف الصوت', 0, () => { stopAudio(); hzPanel(); hzHint(); }] : ['play', x.t === 'listen' ? '▶ اسمعها' : 'اسمعها', x.t === 'listen' ? 1 : 0, hzPlay]);
+    if (hz.i > 0) acts.push(['back', 'رجوع', 0, () => hzGo(hz.i - 1, { auto: true })]);
+    acts.push(['next', 'تخطّى', 0, () => { if (hz.i + 1 < hz.steps.length) hzGo(hz.i + 1, { auto: true }); else hzDone(); }]);
+  }
+  $('hzt').textContent = title; $('hzc').textContent = count; $('hzl').textContent = text;
+  $('hzd').innerHTML = hz.review || hz.done ? '' : hz.steps.length > 14 ? '<li class="pg"><i style="inline-size:' + Math.round(hz.i / (hz.steps.length - 1) * 100) + '%"></i></li>'
+    : hz.steps.map((_, j) => '<li class="' + (j < hz.i ? 'on' : j === hz.i ? 'now' : '') + '"></li>').join('');
+  // نعيد استخدام الأزرار نفسها عشان الضغطة ما تضيع لو اللوحة انرسمت وقت الضغط
+  const box = $('hza'), old = {};
+  for (const b of box.children) old[b.dataset.act] = b;
+  acts.forEach(([act, label, primary, fn], j) => {
+    const b = old[act] || document.createElement('button'); delete old[act];
+    b.type = 'button'; b.className = 'btn' + (primary ? ' primary' : ''); b.dataset.act = act; b.textContent = label; b.onclick = fn;
+    if (box.children[j] !== b) box.insertBefore(b, box.children[j] || null);
+  });
+  for (const k in old) old[k].remove();
+}
+
+function hzGo(i, o) {
+  o = o || {};
+  stopAudio(); clearTimeout(hzTimer);
+  hz.i = Math.max(0, Math.min(hz.steps.length - 1, i)); hz.fails = 0; hz.done = false;
+  const x = hz.steps[hz.i];
+  let carry = !!o.carry;
+  if (x.t === 'listen' && listening && eng) { eng.stop(); setListening(false); carry = false; }
+  mem.cur = { n: hz.n, i: hz.i }; saveMem();
+  hzMount(carry); hzHint();
+  if (x.t === 'listen' && o.auto) {
+    if (o.delay) setTimeout(() => { if (hz && !hz.done && !hz.review && hz.steps[hz.i] === x && !hzAud && !listening) hzPlay(); }, o.delay);
+    else hzPlay();
+  }
+}
+
+// المايك: بالاستماع ننتقل للقراءة، وإذا الخطوة خلصت نعيدها
+function hzBeforeMic() {
+  if (!hz) return true;
+  if (hz.done) { say('اختر من فوق: الآية الجاية أو سمّع حفظ اليوم'); return false; }
+  if (hz.review && hz.revDone) { hz.revDone = false; hzMount(false); return true; }
+  stopAudio();
+  if (!hz.review && hz.steps[hz.i].t === 'listen') hzGo(hz.i + 1);
+  else if (tracker.done()) { hzMount(false); hzHint(); }
+  return true;
+}
+
+function badCount() { let b = 0; for (let i = 0; i < words.length; i++) if (tracker.st[i] === 'wrong' || tracker.st[i] === 'skip') b++; return b; }
+
+// نحكم على الخطوة لما توصل آخر كلمة: صح على طول، وإذا فيها غلط ننطر شوي يمكن التعرف يصلّحها
+function hzCheck() {
+  if (hz.done || (hz.review && hz.revDone)) return;
+  if (!hz.review && hz.steps[hz.i].t === 'listen') return;
+  clearTimeout(hzTimer);
+  if (tracker.pe < words.length) return;
+  const last = tracker.st[words.length - 1];
+  if (!hints && !badCount() && (last === 'ok' || last === 'fixed')) hzJudge();
+  else hzTimer = setTimeout(hzJudge, 1500);
+}
+
+function hzJudge() {
+  clearTimeout(hzTimer);
+  if (!hz || hz.done || (hz.review && hz.revDone) || tracker.pe < words.length) return;
+  for (const i of tracker.flush()) noteMiss(i);
+  const bad = badCount();
+  if (hz.review) hzReviewEnd(bad);
+  else if (bad || hints) hzFail(bad);
+  else hzPass();
+}
+
+function hzPass() {
+  if (hz.i + 1 >= hz.steps.length) { hzDone(); return; }
+  const nx = hz.steps[hz.i + 1];
+  hzGo(hz.i + 1, { carry: true, auto: true, delay: 400 });
+  say('✓ ممتاز! ' + (nx.t === 'listen' ? 'المقطع الجاي، اسمعه' : stepText(nx)), 'good');
+}
+
+function hzFail(bad) {
+  const f = (hz.fails || 0) + 1, i = words.findIndex((_, j) => tracker.st[j] === 'wrong' || tracker.st[j] === 'skip');
+  let msg;
+  if (i >= 0) {
+    const w = words[i];
+    msg = (bad > 1 ? 'فيها ' + digits(bad) + ' أغلاط. ' : '') + (tracker.st[i] === 'wrong' ? 'الصح «' + w.u + '»' + (tracker.heard[i] ? ' مو «' + tracker.heard[i] + '»' : '') : 'نسيت «' + w.u + '»') + '. اقرأها مرة ثانية';
+  } else msg = 'شفت كلمة، فاقرأها مرة ثانية من حفظك';
+  if (f >= 3) msg += '. صعبة؟ اضغط «اسمعها» أو «رجوع»';
+  hzMount(true); hz.fails = f;
+  say(msg, 'bad');
+  if (i < 0) beep();
+}
+
+function hzDone() {
+  if (listening && eng) { eng.stop(); setListening(false); }
+  stopAudio(); clearTimeout(hzTimer);
+  const d = dkey(), n = hz.n;
+  if (!Array.isArray(mem.days[d])) mem.days[d] = [];
+  if (!mem.days[d].includes(n)) mem.days[d].push(n);
+  mem.last = Math.max(mem.last || 0, n);
+  mem.cur = { n: Math.min(D.ayahs.length, n + 1), i: 0 };
+  saveMem();
+  hz.done = true; hzPanel();
+  say('ما شاء الله! حفظت آية ' + digits(n) + (n < D.ayahs.length ? '. اضغط «الآية الجاية» لما تكون جاهز' : ''), 'good');
+}
+
+function hzReviewEnd(bad) {
+  if (listening && eng) { eng.stop(); setListening(false); }
+  mem.rev = dkey(); saveMem();
+  hz.revDone = true; hz.revBad = bad; hzPanel();
+  if (bad) say('خلصت المراجعة: فيها ' + digits(bad) + ' غلط. اضغط الكلمة الملوّنة تشوف التصحيح', 'bad');
+  else say('ما شاء الله! مراجعتك بدون غلط. يلا للجديد', 'good');
+}
+
+function hzAfterReview() {
+  if (listening && eng) { eng.stop(); setListening(false); }
+  mem.rev = dkey(); saveMem();
+  hz.review = null; hz.revDone = false;
+  hzGo(hz.i, { auto: true });
+}
+
+// صوت العفاسي: نشغّل الآية أو المقطع، ونلوّن الكلمة اللي يقرأها الشيخ
+function hzPlay() {
+  if (!hz || hz.done) return;
+  const x = hz.steps[hz.i];
+  if (listening && eng) { eng.stop(); setListening(false); }
+  stopAudio();
+  const map = {}; words.forEach((w, i) => { if (w.n === hz.n) map[w.k - 1] = i; });
+  hzAud = { n: hz.n, s: x.s, e: x.e, left: x.t === 'listen' ? TIMES : 1, map };
+  startClip();
+}
+function startClip() {
+  const a = hzAud; if (!a) return;
+  const TM = window.SURAH_TIMING, t = TM && TM.t && TM.t[a.n - 1];
+  const url = t ? TM.audio + pad(a.n, 3) + '.mp3' : 'https://everyayah.com/data/Alafasy_128kbps/' + pad(D.number, 3) + pad(a.n, 3) + '.mp3';
+  a.tm = t ? t.map(v => v * TM.unit / 1000) : null;
+  a.from = a.tm && a.s > 0 ? Math.max(0, a.tm[a.s] - 0.05) : 0;
+  a.to = a.tm && a.e < a.tm.length - 1 ? a.tm[a.e] : Infinity;
+  if (player.src !== url) player.src = url;
+  try { player.currentTime = a.from; } catch (e) {}
+  if (a.from && player.readyState < 1) player.addEventListener('loadedmetadata', () => { try { if (hzAud === a && Math.abs(player.currentTime - a.from) > 0.25) player.currentTime = a.from; } catch (e) {} }, { once: true });
+  let p; try { p = player.play(); } catch (e) { p = Promise.reject(e); }
+  Promise.resolve(p).then(() => { if (hzAud === a) { hzPanel(); hzHint(); requestAnimationFrame(kara); } })
+    .catch(() => { if (hzAud === a) { hzAud = null; hzPanel(); say('ما قدرت أشغّل الصوت. تأكد من الإنترنت واضغط «اسمعها»', 'bad'); } });
+}
+function kara() {
+  const a = hzAud; if (!a || player.paused) return;
+  const t = player.currentTime;
+  if (t >= a.to) { clipEnd(); return; }
+  if (a.tm) { let j = a.s; while (j + 1 < a.e && a.tm[j + 1] <= t) j++; sayAt(a.map[j]); }
+  requestAnimationFrame(kara);
+}
+function sayAt(i) {
+  const el = i >= 0 ? els[i] : null;
+  if (el === sayEl) return;
+  if (sayEl) sayEl.classList.remove('say');
+  sayEl = el || null;
+  if (sayEl) { sayEl.classList.add('say'); reveal(sayEl); }
+}
+function clipEnd() {
+  const a = hzAud; if (!a) return;
+  try { player.pause(); } catch (e) {}
+  sayAt(-1);
+  if (--a.left > 0) { a.gap = setTimeout(() => { if (hzAud === a) startClip(); }, 800); hzPanel(); return; }
+  hzAud = null;
+  if (hz && !hz.done && !hz.review && hz.steps[hz.i].t === 'listen') { hzGo(hz.i + 1); say('دورك! اضغط المايك واقرأها وانت تشوفها', 'good'); }
+  else { hzPanel(); hzHint(); }
+}
+function stopAudio() {
+  const a = hzAud; hzAud = null;
+  if (a) { clearTimeout(a.gap); try { player.pause(); } catch (e) {} }
+  sayAt(-1);
+}
+player.addEventListener('ended', () => { if (hzAud) clipEnd(); });
+player.addEventListener('timeupdate', () => { const a = hzAud; if (a && !player.paused && player.currentTime >= a.to) clipEnd(); });
+
+function tasmeeRange(a, b) {
+  if (mode !== 'tasmee') setMode('tasmee');
+  else if (listening && eng) { eng.stop(); setListening(false); }
+  $('from').value = a; $('to').value = b; build();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function setMode(m) {
+  if (listening && eng) { eng.stop(); setListening(false); }
+  if (practice) endPractice(false, true);
+  stopAudio(); clearTimeout(hzTimer); closeCard(); closeWeak();
+  mode = m === 'hifz' ? 'hifz' : 'tasmee'; store.set('mode', mode);
+  $('app').classList.toggle('hifz', mode === 'hifz');
+  $('tab-t').setAttribute('aria-selected', String(mode === 'tasmee'));
+  $('tab-h').setAttribute('aria-selected', String(mode === 'hifz'));
+  $('page').classList.toggle('hide', mode === 'tasmee' && $('hide').checked);
+  if (mode === 'hifz') hzOpen(); else { hz = null; build(); }
+}
+$('tab-t').addEventListener('click', () => { if (mode !== 'tasmee') setMode('tasmee'); });
+$('tab-h').addEventListener('click', () => { if (mode !== 'hifz') setMode('hifz'); });
+$('hzctl').addEventListener('submit', e => { e.preventDefault(); $('hn').blur(); });
+$('hn').addEventListener('change', () => {
+  if (!hz || Math.floor(+$('hn').value) === hz.n) { if (hz) $('hn').value = hz.n; return; }
+  if (listening && eng) { eng.stop(); setListening(false); }
+  stopAudio();
+  hzLoad($('hn').value, 0);
+  if (hz.review && !hz.revDone) { hzPanel(); return; }
+  hz.review = null; hz.revDone = false;
+  hzMount(false); hzHint();
+});
+
 if (IOS && inArtifact) setKeyboard(true);
 $('from').value = store.get('from', '1'); $('to').value = store.get('to', '5');
-const hide = store.get('hide', '1') === '1'; $('hide').checked = hide; $('page').classList.toggle('hide', hide);
-build();
+$('hide').checked = store.get('hide', '1') === '1';
+setMode(store.get('mode', 'tasmee'));
 }
 </script>
 </body>
