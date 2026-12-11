@@ -76,7 +76,7 @@ button{font:inherit;cursor:pointer}
 .mic:focus-visible,.ghost:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .mic.on{background:var(--bad)}
 .mic.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--bad);animation:pulse 1.4s ease-out infinite}
-.mic.wait{opacity:.6}
+.mic.wait{opacity:.6}.mic.wait::after{animation:none;opacity:0}
 .bar.alert{animation:alert .9s ease-out}
 @keyframes alert{from{background:var(--badbg)}to{background:var(--paper)}}
 @keyframes pulse{from{transform:scale(.9);opacity:.8}to{transform:scale(1.25);opacity:0}}
@@ -217,7 +217,7 @@ button{font:inherit;cursor:pointer}
     </div>
     <p id="sctx" class="ctx"></p>
     <div class="snav">
-      <button id="sretry" class="btn primary" type="button">أعيد هالآية</button>
+      <div class="acts"><button id="sretry" class="btn primary" type="button">أعيد هالآية</button><button id="sok" class="btn" type="button">قلتها صح ✓</button></div>
       <div class="acts"><button id="sprev" class="btn" type="button">السابق</button><span id="scnt" class="cnt"></span><button id="snext" class="btn" type="button">التالي</button></div>
     </div>
   </div>
@@ -231,9 +231,9 @@ button{font:inherit;cursor:pointer}
   </div>
 </section>
 </div>
-<script src="data/baqarah.js?v=3"></script>
-<script src="data/baqarah-timing.js?v=3"></script>
-<script src="engine.js?v=3"></script>
+<script src="data/baqarah.js?v=4"></script>
+<script src="data/baqarah-timing.js?v=4"></script>
+<script src="engine.js?v=4"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -268,7 +268,7 @@ function render(desc) {
 
 // متتبع جديد للكلمات المرسومة (prev: نكمّل على نفس جلسة المايك)
 function fresh(prev) {
-  tracker = new T.Tracker(words.map(w => w.key));
+  tracker = new T.Tracker(words.map(w => w.key), words.map(w => alias[wid(w)] ? alias[wid(w)].slice() : null));
   if (prev) tracker.carry(prev);
   markWeak();
   practice = null; clearTimeout(prTimer); clearTimeout(hzTimer);
@@ -294,7 +294,7 @@ function paint(list) {
     const st = tracker.st[i];
     el.classList.remove('ok', 'wrong', 'skip', 'fixed');
     if (st) el.classList.add(st);
-    el.title = tracker.heard[i] ? 'سمعتك تقول: ' + tracker.heard[i] : '';
+    el.title = tracker.heard[i] ? 'سمعتك تقول: ' + shown(tracker.heard[i]) : '';
   }
 }
 
@@ -321,7 +321,9 @@ function score() {
   $('score').classList.toggle('tap', mistakes().length > 0);
 }
 
-function say(text, cls) { const m = $('msg'); m.textContent = ''; m.classList.remove('tap'); const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; m.appendChild(s); }
+const shown = w => String(w || '').replace(/[~#]/g, '');
+let waitMsg = false, readyT = 0;
+function say(text, cls) { waitMsg = false; const m = $('msg'); m.textContent = ''; m.classList.remove('tap'); const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; m.appendChild(s); }
 function sayWord(prefix, cls, word, extra) {
   const m = $('msg'); m.textContent = '';
   const s = document.createElement('span'); s.className = cls; s.textContent = prefix; m.appendChild(s);
@@ -350,11 +352,11 @@ function handle(r) {
   for (const i of r.alerts) noteMiss(i);
   for (let i = 0; i < tracker.pe - 1; i++) if (tracker.st[i] === 'ok' && !credited.has(i) && weak[wid(words[i])]) noteRight(i);
   setCur(tracker.pe); score();
-  const tail = tracker.lastWords.slice(-7).join(' ');
+  const tail = tracker.lastWords.slice(-7).map(shown).join(' ');
   $('heard').textContent = tail ? 'أسمع: ' + tail : (listening ? 'أسمعك…' : '');
   if (r.alerts.length) {
     const i = r.alerts[r.alerts.length - 1], w = words[i]; lastAlert = i;
-    if (tracker.st[i] === 'wrong') sayWord('انتبه: الصح ', 'bad', w.u, ' (قلت: ' + tracker.heard[i] + ')');
+    if (tracker.st[i] === 'wrong') sayWord('انتبه: الصح ', 'bad', w.u, ' (قلت: ' + shown(tracker.heard[i]) + ')');
     else sayWord('نسيت كلمة: ', 'skp', w.u);
     beep();
   }
@@ -384,8 +386,16 @@ function setListening(on) {
   $('mic').classList.toggle('on', on);
   $('micpath').setAttribute('d', on ? STOP : MIC);
   $('mic').setAttribute('aria-label', on ? 'وقّف الاستماع' : 'ابدأ الاستماع');
-  if (on) { say('أسمعك… اقرأ', 'good'); $('heard').textContent = 'أسمعك…'; warnNear(); }
+  clearTimeout(readyT); $('mic').classList.toggle('wait', on);
+  if (on) { say('لحظة… المايك يشتغل'); waitMsg = true; readyT = setTimeout(ready, 1500); $('heard').textContent = ''; warnNear(); }
   else if (!tracker.done()) say('وقّفت. اضغط المايك عشان تكمّل');
+}
+// المايك جاهز فعلاً: الحين ابدأ (عشان أول كلمة ما تضيع)
+function ready() {
+  clearTimeout(readyT); $('mic').classList.remove('wait');
+  if (!listening) return;
+  if (!$('heard').textContent) $('heard').textContent = 'أسمعك…';
+  if (waitMsg) say('أسمعك… اقرأ', 'good');
 }
 
 const IOS_HELP = 'فعّل الإملاء بالآيفون: الإعدادات ← عام ← لوحة المفاتيح ← تفعيل الإملاء، وبعدين جرّب';
@@ -422,16 +432,30 @@ function makeWeb(SR) {
     stop() { on = false; const r = rec; rec = null; if (r) { try { r.abort(); } catch (e) {} handle(tracker.endSession()); } }
   };
   function begin(first) {
-    const r = new SR(); rec = r; r.lang = 'ar-SA'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    const r = new SR(); rec = r; r.lang = 'ar-SA'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
+    const picked = new Map(); let pend = false;
+    // التعرف على الصوت يعطي أكثر من تخمين: ناخذ الأقرب للآيات
+    const best = (res, i) => {
+      const t0 = res[0] && res[0].transcript || '';
+      if (!(res.length > 1)) return t0;
+      const key = i + '|' + t0;
+      if (res.isFinal && picked.has(key)) return picked.get(key);
+      let bt = t0, bs = tracker.fit(t0);
+      for (let k = 1; k < res.length; k++) { const t = res[k] && res[k].transcript || ''; const sc = t ? tracker.fit(t) : -99; if (sc > bs + 0.01) { bt = t; bs = sc; } }
+      if (res.isFinal) picked.set(key, bt);
+      return bt;
+    };
+    r.onstart = r.onaudiostart = () => { if (r === rec && first) ready(); };
     r.onresult = e => {
       if (r !== rec) return;
       const segs = [];
       for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i], tx = (r[0] && r[0].transcript || '').trim(); if (!tx) continue;
+        const r = e.results[i], tx = best(r, i).trim(); if (!tx) continue;
         const last = segs[segs.length - 1];
         if (ANDROID && last && last.f && r.isFinal && tx.length > last.tx.length && tx.startsWith(last.tx)) { segs[segs.length - 1] = { tx, f: true }; continue; } // أندرويد يكرر النص
         segs.push({ tx, f: r.isFinal });
       }
+      pend = segs.some(s => !s.f);
       handle(tracker.feed(segs.filter(s => s.f).map(s => s.tx).join(' '), segs.filter(s => !s.f).map(s => s.tx).join(' ')));
     };
     r.onerror = e => {
@@ -444,7 +468,9 @@ function makeWeb(SR) {
     };
     r.onend = () => {
       if (r !== rec) return;
+      const cut = pend; pend = false;
       handle(tracker.endSession());
+      if (on && cut) tracker.gap();
       if (on) setTimeout(() => { if (on && rec === r) { try { begin(false); } catch (err) { on = false; rec = null; fail(''); } } }, 60);
       else { rec = null; if (listening) setListening(false); }
     };
@@ -460,7 +486,7 @@ function makeDictation(d) {
   d.onPartial(({ text }) => handle(tracker.feed(finals, text)));
   d.onFinal(({ text }) => { finals += ' ' + text; handle(tracker.feed(finals, '')); });
   d.onState(({ state, reason }) => {
-    if (state === 'listening') setListening(true);
+    if (state === 'listening') { setListening(true); ready(); }
     if (state === 'idle') { handle(tracker.endSession()); finals = ''; setListening(false); if (reason && !['stopped', 'viewer_stopped', 'hidden'].includes(reason)) fail(reason); }
   });
   return { kind: 'dictation', start() { finals = ''; d.start({ language: 'ar' }).catch(err => fail(err && err.code)); }, stop() { d.stop().catch(() => {}); } };
@@ -519,7 +545,7 @@ function openCard(i) {
   const w = words[i], st = tracker.st[i], pos = list.indexOf(i);
   $('stag').className = 'tag ' + st; $('stag').textContent = LABEL[st] + ' · آية ' + digits(w.n);
   $('spair').textContent = '';
-  if (st === 'wrong') { row('قلت', span('said', tracker.heard[i] || '—')); row('الصح', span('right', w.u)); }
+  if (st === 'wrong') { row('قلت', span('said', shown(tracker.heard[i]) || '—')); row('الصح', span('right', w.u)); }
   else if (st === 'skip') { row('نسيت', span('right', w.u)); }
   else { row('قبلها قلت', span('said extra', tracker.extra[i] || 'شي زيادة')); row('وبعدها', span('right', w.u)); }
   const hist = weak[wid(w)]; if (hist && hist.c > 1) row('سجلّك', span('cnt', 'غلطت فيها ' + times(hist.c)));
@@ -529,6 +555,7 @@ function openCard(i) {
   $('scnt').textContent = digits(pos + 1) + ' من ' + digits(list.length);
   $('sprev').disabled = pos === 0; $('snext').disabled = pos === list.length - 1;
   $('sretry').hidden = mode === 'hifz';
+  $('sok').hidden = st === 'fixed';
   $('scrim').hidden = false; $('sheet').hidden = false; $('sclose').focus({ preventScroll: true });
 }
 function closeCard() { $('sheet').hidden = true; $('scrim').hidden = true; cardAt = -1; if (!hzAud) { try { player.pause(); } catch (e) {} } }
@@ -544,6 +571,23 @@ $('snext').addEventListener('click', () => { const l = mistakes(); openCard(l[l.
 $('sclose').addEventListener('click', closeCard);
 $('scrim').addEventListener('click', () => { closeCard(); closeWeak(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCard(); closeWeak(); } });
+// «قلتها صح»: التعرف على الصوت غلط مو انت. تنحسب صح، ونتعلّم شلون يسمعها جهازك بهالمكان
+function acceptWord(i) {
+  const w = words[i], id = wid(w), heard = tracker.st[i] === 'wrong' ? tracker.heard[i] : '';
+  if (heard) { const a = alias[id] || (alias[id] = []); if (!a.includes(heard)) { a.push(heard); if (a.length > 5) a.shift(); } saveAlias(); }
+  if (tracker.alerted[i]) { const r = weak[id]; if (r && r.c > 0) { r.c--; if (r.c <= 0) delete weak[id]; saveWeak(); } }
+  paint(tracker.accept(i, heard)); markWeak(); score();
+}
+$('sok').addEventListener('click', () => {
+  const i = cardAt; if (i < 0 || !words[i]) return;
+  const wasWrong = tracker.st[i] === 'wrong';
+  acceptWord(i);
+  const l = mistakes();
+  if (l.length) openCard(l.find(j => j > i) ?? l[0]); else closeCard();
+  if (finished && mode !== 'hifz') { finished = false; finish(); if (!l.length) return; }
+  say(wasWrong ? 'تمام ✓ حسبتها صح، والمرة الجاية بقبلها منك' : 'تمام ✓ حسبتها صح', 'good');
+  if (mode === 'hifz' && hz) hzCheck();
+});
 $('sretry').addEventListener('click', () => {
   const n = words[cardAt] && words[cardAt].n; if (!n) return;
   closeCard();
@@ -576,6 +620,10 @@ $('msg').addEventListener('click', () => { if ($('msg').classList.contains('tap'
 $('score').addEventListener('click', () => { const l = mistakes(); if (l.length) openCard(l[0]); });
 
 // كلماتي الصعبة: تنحفظ بالجهاز، وتنبهك قبل ما توصلها
+const AKEY = 'alias.v1';
+let alias = {}; try { alias = JSON.parse(store.get(AKEY, '{}')) || {}; } catch (e) { alias = {}; }
+if (typeof alias !== 'object' || Array.isArray(alias)) alias = {};
+const saveAlias = () => store.set(AKEY, JSON.stringify(alias));
 const WKEY = 'weak.v1';
 let weak = {}; try { weak = JSON.parse(store.get(WKEY, '{}')) || {}; } catch (e) { weak = {}; }
 const saveWeak = () => store.set(WKEY, JSON.stringify(weak));
@@ -764,6 +812,7 @@ function hzPanel() {
     text = stepText(x);
     if (hzAud && hzAud.left > 1 && x.t === 'listen') text += ' (باقي ' + digits(hzAud.left - 1) + ')';
     acts.push(hzAud ? ['play', 'وقّف الصوت', 0, () => { stopAudio(); hzPanel(); hzHint(); }] : ['play', x.t === 'listen' ? '▶ اسمعها' : 'اسمعها', x.t === 'listen' ? 1 : 0, hzPlay]);
+    if (hz.miss) acts.push(['accept', 'قلتها صح ✓', 0, hzAccept]);
     if (hz.i > 0) acts.push(['back', 'رجوع', 0, () => hzGo(hz.i - 1, { auto: true })]);
     acts.push(['next', 'تخطّى', 0, () => { if (hz.i + 1 < hz.steps.length) hzGo(hz.i + 1, { auto: true }); else hzDone(); }]);
   }
@@ -784,7 +833,7 @@ function hzPanel() {
 function hzGo(i, o) {
   o = o || {};
   stopAudio(); clearTimeout(hzTimer);
-  hz.i = Math.max(0, Math.min(hz.steps.length - 1, i)); hz.fails = 0; hz.done = false;
+  hz.i = Math.max(0, Math.min(hz.steps.length - 1, i)); hz.fails = 0; hz.done = false; hz.miss = null;
   const x = hz.steps[hz.i];
   let carry = !!o.carry;
   if (x.t === 'listen' && listening && eng) { eng.stop(); setListening(false); carry = false; }
@@ -820,8 +869,20 @@ function hzCheck() {
   else hzTimer = setTimeout(hzJudge, 1500);
 }
 
+// «قلتها صح» بعد ما الخطوة ما نجحت: نتعلّم الكلمات ونكمّل
+function hzAccept() {
+  const miss = hz && hz.miss; if (!miss) return;
+  for (const x of miss) {
+    if (x.st === 'wrong' && x.heard) { const a = alias[x.id] || (alias[x.id] = []); if (!a.includes(x.heard)) { a.push(x.heard); if (a.length > 5) a.shift(); } }
+    const r = weak[x.id]; if (x.al && r && r.c > 0) { r.c--; if (r.c <= 0) delete weak[x.id]; }
+  }
+  saveAlias(); saveWeak(); hz.miss = null;
+  hzPass();
+}
+
 function hzJudge() {
   clearTimeout(hzTimer);
+  if (hz) hz.miss = null;
   if (!hz || hz.done || (hz.review && hz.revDone) || tracker.pe < words.length) return;
   for (const i of tracker.flush()) noteMiss(i);
   const bad = badCount();
@@ -842,10 +903,11 @@ function hzFail(bad) {
   let msg;
   if (i >= 0) {
     const w = words[i];
-    msg = (bad > 1 ? 'فيها ' + digits(bad) + ' أغلاط. ' : '') + (tracker.st[i] === 'wrong' ? 'الصح «' + w.u + '»' + (tracker.heard[i] ? ' مو «' + tracker.heard[i] + '»' : '') : 'نسيت «' + w.u + '»') + '. اقرأها مرة ثانية';
+    msg = (bad > 1 ? 'فيها ' + digits(bad) + ' أغلاط. ' : '') + (tracker.st[i] === 'wrong' ? 'الصح «' + w.u + '»' + (tracker.heard[i] ? ' مو «' + shown(tracker.heard[i]) + '»' : '') : 'نسيت «' + w.u + '»') + '. اقرأها مرة ثانية';
   } else msg = 'شفت كلمة، فاقرأها مرة ثانية من حفظك';
   if (f >= 3) msg += '. صعبة؟ اضغط «اسمعها» أو «رجوع»';
-  hzMount(true); hz.fails = f;
+  const miss = bad ? words.map((w, j) => ({ id: wid(w), st: tracker.st[j], heard: tracker.heard[j], al: !!tracker.alerted[j] })).filter(x => x.st === 'wrong' || x.st === 'skip') : null;
+  hzMount(true); hz.fails = f; hz.miss = miss && miss.length ? miss : null; hzPanel();
   say(msg, 'bad');
   if (i < 0) beep();
 }

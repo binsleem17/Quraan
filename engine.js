@@ -8,13 +8,43 @@
 
   var DIAC = /[ؐ-ًؚ-ٰٟۖ-ۭـ]/g;
 
+  // كتابات مختلفة لنفس الكلمة
+  var EQ = { 'ميه': 'مايه', 'داوود': 'داود' };
+
   function norm(w) {
-    return String(w)
+    var x = String(w)
       .replace(DIAC, '')
       .replace(/ی/g, 'ي').replace(/ک/g, 'ك')
       .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
       .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ء/g, '')
       .replace(/[^ء-ي]/g, '');
+    return EQ[x] || x;
+  }
+
+  // الأرقام: التعرف على الصوت أحياناً يكتبها أرقام (3 بدل ثلاثة)
+  var NUM = {
+    '1': ['واحد', 'واحده', 'احد'], '2': ['اثنين', 'اثنان', 'اثنتا', 'اثنتي', 'اثنتين'], '3': ['ثلاث', 'ثلاثه'], '4': ['اربع', 'اربعه'],
+    '5': ['خمس', 'خمسه'], '6': ['ست', 'سته'], '7': ['سبع', 'سبعه'], '8': ['ثمان', 'ثماني', 'ثمانيه'], '9': ['تسع', 'تسعه'],
+    '10': ['عشر', 'عشره', 'عشرا'], '12': ['اثنتاعشره', 'اثنتيعشره', 'اثناعشر'], '40': ['اربعين', 'اربعون'], '100': ['مايه'], '1000': ['الف']
+  };
+  function token(w) {
+    var d = String(w).replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[,،.٬]/g, '');
+    var m = /^(\D*?)(\d+)$/.exec(d);
+    if (m) return norm(m[1]) + '#' + String(+m[2]);
+    return norm(w);
+  }
+
+  // الحروف المقطعة: «الف لام ميم» أو «ميم» بس أو «ا ل م» = الم
+  var LN = { 'الف': 'ا', 'اليف': 'ا', 'لام': 'ل', 'ميم': 'م', 'مين': 'م', 'را': 'ر', 'صاد': 'ص', 'كاف': 'ك', 'ها': 'ه', 'عين': 'ع', 'طا': 'ط', 'سين': 'س', 'حا': 'ح', 'قاف': 'ق', 'نون': 'ن' };
+  var LN1 = { 'لام': 1, 'ميم': 1, 'مين': 1, 'صاد': 1, 'كاف': 1, 'قاف': 1, 'سين': 1, 'نون': 1 };
+  var MUQ = { 'الم': 1, 'المص': 1, 'الر': 1, 'المر': 1, 'كهيعص': 1, 'طه': 1, 'طسم': 1, 'طس': 1, 'يس': 1, 'ص': 1, 'حم': 1, 'عسق': 1, 'ق': 1, 'ن': 1 };
+  function letterOf(w) { return LN[w] || (w.length === 1 && 'المرصكهيعطسحقن'.indexOf(w) >= 0 ? w : ''); }
+
+  // نفس الكلمة لسا تنكتب وطالت: «ألف لام» صارت «ألف لام ميم»، أو «الرحي» صارت «الرحيم»
+  function grew(a, b) {
+    if (a === b) return true;
+    if (a.charAt(0) === '~') { var l = b.charAt(0) === '~' ? b.slice(1) : letterOf(b); return !!l && a.slice(1).indexOf(l) === 0; }
+    return a.length > b.length && b.length >= 2 && a.indexOf(b) === 0;
   }
 
   var ISTIADHA = ['اعوذ', 'بالله', 'من', 'الشيطان', 'الرجيم'];
@@ -30,10 +60,14 @@
 
   // نص الكلام -> كلمات جاهزة للمقارنة
   function prep(text, atStart) {
-    var raw = String(text || '').split(/\s+/).map(norm).filter(Boolean);
+    var raw = String(text || '').split(/\s+/).map(token).filter(Boolean);
     var out = [];
     for (var i = 0; i < raw.length; i++) {
-      if (raw[i] === 'الف' && raw[i + 1] === 'لام' && raw[i + 2] === 'ميم') { out.push('الم'); i += 2; continue; }
+      if (letterOf(raw[i])) {
+        var j = i, lt = '';
+        while (j < raw.length && letterOf(raw[j])) { lt += letterOf(raw[j]); j++; }
+        if (j - i >= 2 || LN1[raw[i]]) { out.push('~' + lt); i = j - 1; continue; }
+      }
       if (raw[i] === 'يا' && i + 1 < raw.length) { out.push('يا' + raw[i + 1]); i++; continue; }
       out.push(raw[i]);
     }
@@ -55,26 +89,50 @@
   }
 
   // نفس الكلمة؟ مطابقة تامة، أو تسامح بسيط بالكلمات الطويلة بس (أخطاء التعرف على الصوت)
+  function subseq(a, b) { var k = 0; for (var i = 0; i < b.length && k < a.length; i++) if (b[i] === a[k]) k++; return k === a.length; }
+
   function same(a, b) {
     if (a === b) return true;
+    if (a.charAt(0) === '~') return !!MUQ[b] && subseq(a.slice(1), b);
+    var h = a.indexOf('#');
+    if (h >= 0) { var pre = a.slice(0, h), L = NUM[a.slice(h + 1)] || []; for (var q = 0; q < L.length; q++) if (pre + L[q] === b) return true; return false; }
     if (Math.min(a.length, b.length) < 5) return false;
     return 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.8;
   }
 
-  var C = { SUB: 1, SKIP_OPEN: 1.2, SKIP_EXT: 0.4, EXTRA_OPEN: 1.0, EXTRA_EXT: 0.5 };
+  var C = { SUB: 1, SKIP_OPEN: 1.2, SKIP_EXT: 0.4, EXTRA_OPEN: 1.0, EXTRA_EXT: 0.5, JOIN: 0.1 };
+  var special = function (a) { return a.indexOf('#') >= 0 || a.indexOf('~') >= 0; };
   var INF = 1e9;
 
   /* يحاذي كلمات الكلام T مع النص keys ابتداءً من start.
    * يرجع: end (أول كلمة ما وصلها) و marks لكل كلمة من start لين end. */
-  function alignRun(T, keys, start) {
+  function alignRun(T, keys, start, alts) {
     var m = T.length;
     var n = Math.min(keys.length - start, m * 2 + 40);
     if (m === 0 || n <= 0) return { end: start, marks: [] };
     var W = n + 1, size = (m + 1) * W;
     var M = new Float64Array(size).fill(INF), D = new Float64Array(size).fill(INF), I = new Float64Array(size).fill(INF);
-    var bM = new Int8Array(size), bD = new Int8Array(size), bI = new Int8Array(size);
-    var eq = new Uint8Array(m * n), i, j;
-    for (i = 0; i < m; i++) for (j = 0; j < n; j++) eq[i * n + j] = same(T[i], keys[start + j]) ? 1 : 0;
+    var bM = new Int8Array(size), bD = new Int8Array(size), bI = new Int8Array(size), kM = new Int8Array(size);
+    var eq = new Uint8Array(m * n), eqm = new Uint8Array(m * n), eqs = new Uint8Array(m * n), i, j, k2;
+    for (i = 0; i < m; i++) for (j = 0; j < n; j++) {
+      var al = alts && alts[start + j];
+      eq[i * n + j] = same(T[i], keys[start + j]) || (al && al.indexOf(T[i]) >= 0) ? 1 : 0;
+    }
+    // كلمتين انسمعت كلمة وحدة («كل ما» = كلما) أو العكس («بعدما» = بعد ما): لازم تطابق تام
+    var kmap = Object.create(null), pmap = Object.create(null), q, h;
+    for (j = 0; j < n; j++) {
+      (kmap[keys[start + j]] || (kmap[keys[start + j]] = [])).push(j);
+      if (j) { k2 = keys[start + j - 1] + keys[start + j]; (pmap[k2] || (pmap[k2] = [])).push(j); }
+    }
+    for (i = 1; i < m; i++) {
+      var tt = T[i - 1] + T[i];
+      if ((h = kmap[tt])) for (q = 0; q < h.length; q++) eqm[i * n + h[q]] = 1;
+      if (special(tt)) for (j = 0; j < n; j++) if (same(tt, keys[start + j])) eqm[i * n + j] = 1;
+    }
+    for (i = 0; i < m; i++) {
+      if ((h = pmap[T[i]])) for (q = 0; q < h.length; q++) eqs[i * n + h[q]] = 1;
+      if (special(T[i])) for (j = 1; j < n; j++) if (same(T[i], keys[start + j - 1] + keys[start + j])) eqs[i * n + j] = 1;
+    }
 
     M[0] = 0;
     for (j = 1; j <= n; j++) {
@@ -86,10 +144,19 @@
       for (j = 1; j <= n; j++) {
         var x = r + j;
         // M: كلمة مقابل كلمة
-        var a = M[pr + j - 1], b = D[pr + j - 1], c = I[pr + j - 1], best = a, bs = 0;
+        var a = M[pr + j - 1], b = D[pr + j - 1], c = I[pr + j - 1], best = a, bs = 0, kd = 0;
         if (b < best) { best = b; bs = 1; }
         if (c < best) { best = c; bs = 2; }
-        M[x] = best + (eq[(i - 1) * n + j - 1] ? 0 : C.SUB); bM[x] = bs;
+        best += eq[(i - 1) * n + j - 1] ? 0 : C.SUB;
+        if (i >= 2 && eqm[(i - 1) * n + j - 1]) {
+          var y2 = (i - 2) * W + j - 1, v = Math.min(M[y2], D[y2], I[y2]) + C.JOIN;
+          if (v < best) { best = v; bs = M[y2] <= D[y2] && M[y2] <= I[y2] ? 0 : D[y2] <= I[y2] ? 1 : 2; kd = 1; }
+        }
+        if (j >= 2 && eqs[(i - 1) * n + j - 1]) {
+          var y3 = pr + j - 2, v3 = Math.min(M[y3], D[y3], I[y3]) + C.JOIN;
+          if (v3 < best) { best = v3; bs = M[y3] <= D[y3] && M[y3] <= I[y3] ? 0 : D[y3] <= I[y3] ? 1 : 2; kd = 2; }
+        }
+        M[x] = best; bM[x] = bs; kM[x] = kd;
         // D: كلمة من النص انطافت
         a = M[x - 1] + C.SKIP_OPEN; b = D[x - 1] + C.SKIP_EXT; c = I[x - 1] + C.SKIP_OPEN; best = a; bs = 0;
         if (b < best) { best = b; bs = 1; }
@@ -114,7 +181,12 @@
     i = m; j = bestJ; var s = bestS;
     while (i > 0 || j > 0) {
       var y = i * W + j;
-      if (s === 0) { ops.push({ t: eq[(i - 1) * n + j - 1] ? 'ok' : 'wrong', i: i - 1, j: j - 1 }); s = bM[y]; i--; j--; }
+      if (s === 0) {
+        var kk = kM[y]; s = bM[y];
+        if (kk === 1) { ops.push({ t: 'ok', i: i - 1, j: j - 1 }); i -= 2; j--; }
+        else if (kk === 2) { ops.push({ t: 'ok', i: i - 1, j: j - 1 }, { t: 'ok', i: i - 1, j: j - 2 }); i--; j -= 2; }
+        else { ops.push({ t: eq[(i - 1) * n + j - 1] ? 'ok' : 'wrong', i: i - 1, j: j - 1 }); i--; j--; }
+      }
       else if (s === 1) { ops.push({ t: 'skip', j: j - 1 }); s = bD[y]; j--; }
       else { ops.push({ t: 'extra', i: i - 1 }); s = bI[y]; i--; }
     }
@@ -140,8 +212,11 @@
   }
 
   /* يتابع القراءة على مدى جلسات استماع متتالية */
-  function Tracker(keys) {
+  function Tracker(keys, alts) {
     this.keys = keys;
+    this.alts = alts || [];  // كلمات قلت عنها «قلتها صح» (لكل مكان)
+    this.force = {};         // كلمات اعتبرناها صح
+    this.lenient = -1;       // المايك انقطع بنص الكلام: نسامح أول كلمتين ضاعت
     this.st = new Array(keys.length).fill('');
     this.heard = new Array(keys.length).fill('');
     this.extra = new Array(keys.length).fill('');
@@ -159,9 +234,14 @@
   Tracker.prototype._apply = function (r, commit) {
     var changed = [], i;
     for (i = this.p; i < this.pe; i++) if (this.st[i]) { this.st[i] = ''; this.heard[i] = ''; this.extra[i] = ''; changed.push(i); }
+    if (this.lenient === this.p) {
+      var k = 0;
+      while (k < r.marks.length && k < 3 && r.marks[k].st === 'skip' && r.marks[k].i === this.p + k) k++;
+      if (k > 0 && k <= 2 && r.marks[k] && (r.marks[k].st === 'ok' || r.marks[k].st === 'fixed')) for (var q = 0; q < k; q++) r.marks[q] = { i: r.marks[q].i, st: 'ok' };
+    }
     for (i = 0; i < r.marks.length; i++) {
-      var mk = r.marks[i];
-      this.st[mk.i] = mk.st; this.heard[mk.i] = mk.heard || ''; this.extra[mk.i] = mk.extra || ''; changed.push(mk.i);
+      var mk = r.marks[i], f = this.force[mk.i];
+      this.st[mk.i] = f ? 'ok' : mk.st; this.heard[mk.i] = f ? '' : mk.heard || ''; this.extra[mk.i] = f ? '' : mk.extra || ''; changed.push(mk.i);
     }
     this.pe = Math.max(r.end, this.p);
     if (commit) this.p = this.pe;
@@ -186,7 +266,7 @@
     if (this.base || this.drop.length) {
       // نكمّل على جلسة مايك شغالة: نتجاهل اللي انقال قبل ما نبدأ
       var s = all.slice(this.base), d = 0;
-      while (d < this.drop.length && d < s.length && same(s[d], this.drop[d])) d++;
+      while (d < this.drop.length && d < s.length && (same(s[d], this.drop[d]) || grew(s[d], this.drop[d]))) { this.drop[d] = s[d]; d++; }
       var off = this.base + d;
       if (s.length > this.drop.length || d < Math.min(this.drop.length, s.length)) { this.base = off; this.drop = []; }
       all = all.slice(off);
@@ -196,12 +276,12 @@
     if (fin.length - this.consumed >= 30) cut = fin.length;
     else if (all.length - this.consumed > 60) cut = all.length - 15;
     if (cut > this.consumed) {
-      changed = changed.concat(this._apply(alignRun(all.slice(this.consumed, cut), this.keys, this.p), true));
+      changed = changed.concat(this._apply(alignRun(all.slice(this.consumed, cut), this.keys, this.p, this.alts), true));
       this.consumed = cut;
     }
     var words = all.slice(this.consumed);
     this.lastWords = all;
-    changed = changed.concat(this._apply(alignRun(words, this.keys, this.p), false));
+    changed = changed.concat(this._apply(alignRun(words, this.keys, this.p, this.alts), false));
     return { changed: changed, alerts: this._alerts(false) };
   };
 
@@ -210,7 +290,7 @@
     var changed = [];
     for (var i = s; i < this.st.length; i++) {
       if (this.st[i]) changed.push(i);
-      this.st[i] = ''; this.heard[i] = ''; this.extra[i] = ''; delete this.alerted[i];
+      this.st[i] = ''; this.heard[i] = ''; this.extra[i] = ''; delete this.alerted[i]; delete this.force[i];
     }
     this.p = this.pe = s; this.consumed = this.lastWords.length;
     return changed;
@@ -233,6 +313,27 @@
     return changed;
   };
 
+  // «قلتها صح»: الكلمة تنحسب صح، واللي سمعه منك ينقبل لهالمكان بعدين
+  Tracker.prototype.accept = function (i, heard) {
+    if (heard) { var a = this.alts[i] || (this.alts[i] = []); if (a.indexOf(heard) < 0) a.push(heard); }
+    this.force[i] = 1; this.st[i] = 'ok'; this.heard[i] = ''; this.extra[i] = ''; this.alerted[i] = 1;
+    return [i];
+  };
+
+  // المايك رجع يشتغل بروحه وهو انقطع بنص الكلام
+  Tracker.prototype.gap = function () { this.lenient = this.p; };
+
+  // قد إيش النص قريب من الآيات اللي حوالينا (نختار أحسن تخمين من التعرف على الصوت)
+  Tracker.prototype.fit = function (text) {
+    var w = prep(text, false), a = Math.max(0, this.p - 10), b = Math.min(this.keys.length, this.pe + 40), sc = 0;
+    for (var i = 0; i < w.length; i++) {
+      var hit = false;
+      for (var j = a; j < b && !hit; j++) if (same(w[i], this.keys[j]) || (this.alts[j] && this.alts[j].indexOf(w[i]) >= 0)) hit = true;
+      sc += hit ? 1 : -0.5;
+    }
+    return sc;
+  };
+
   // متتبع جديد يكمّل على نفس جلسة المايك (المايك ما وقف)
   Tracker.prototype.carry = function (prev) {
     if (prev.raw) { this.base = prev.rawFin; this.drop = prev.raw.slice(prev.rawFin); }
@@ -241,7 +342,7 @@
 
   Tracker.prototype.endSession = function () {
     this.p = this.pe; this.consumed = 0; this.lastWords = [];
-    this.base = 0; this.drop = []; this.raw = null; this.rawFin = 0;
+    this.base = 0; this.drop = []; this.raw = null; this.rawFin = 0; this.lenient = -1;
     return { changed: [], alerts: this._alerts(true) };
   };
 
