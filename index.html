@@ -117,6 +117,19 @@ button{font:inherit;cursor:pointer}
 .snav .cnt{color:var(--muted);font-size:14px;white-space:nowrap}
 .snav .acts{align-items:center}
 .note .btn{margin-inline-start:8px;min-height:38px;padding:6px 12px;font-size:15px}
+.w.weak{position:relative}
+.w.weak::before{content:"";position:absolute;top:58%;inset-inline-start:-.13em;width:.22em;height:.22em;margin-top:-.11em;border-radius:50%;background:var(--skip)}
+.k.weak::before{border-radius:50%;--c:var(--skip)}
+.wbtn{border:0;color:#fff;font:inherit;font-size:15px;min-height:40px}
+.wt{margin:0;font-size:22px;line-height:1.2}
+.wsub{margin:0;color:var(--muted);font-size:14px}
+.wlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.wlist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"a w b" "a c b";align-items:center;gap:0 12px;padding:8px 12px;border-radius:14px;background:var(--ph)}
+.wa{grid-area:a;color:var(--gold);font-weight:700;white-space:nowrap}
+.ww{grid-area:w;font-family:"Amiri Quran","Amiri",serif;font-size:26px;line-height:1.9}
+.wc{grid-area:c;color:var(--muted);font-size:13px}
+.wlist .btn{grid-area:b}
+.wempty{color:var(--muted);margin:0}
 @media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok,.bar.alert,.kbd.alert,.sheet{animation:none}}
 @media (max-width:640px){.barin{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"live live" "score btns"}.controls{width:100%}}
 </style>
@@ -130,6 +143,7 @@ button{font:inherit;cursor:pointer}
       <label>من آية <input id="from" type="number" inputmode="numeric" min="1" max="286" value="1"></label>
       <label>إلى <input id="to" type="number" inputmode="numeric" min="1" max="286" value="5"></label>
       <label class="chk"><input id="hide" type="checkbox" checked> أخفي الآيات</label>
+      <button id="weakbtn" class="chk wbtn" type="button">كلماتي الصعبة</button>
     </form>
   </div>
 </header>
@@ -141,7 +155,7 @@ button{font:inherit;cursor:pointer}
 <main class="wrap">
   <div id="note" class="note" hidden></div>
   <article id="page" class="page hide" aria-live="off"></article>
-  <p class="legend"><span class="k ok">صح</span><span class="k wrong">غلط</span><span class="k skip">ناقصة</span><span class="k fixed">زيادة أو تردد</span><span>اضغط الكلمة الملوّنة عشان تشوف التصحيح، والمخفية عشان تشوفها</span></p>
+  <p class="legend"><span class="k ok">صح</span><span class="k wrong">غلط</span><span class="k skip">ناقصة</span><span class="k fixed">زيادة أو تردد</span><span class="k weak">كلمة تغلط فيها عادةً</span><span>اضغط الكلمة الملوّنة عشان تشوف التصحيح، والمخفية عشان تشوفها</span></p>
 </main>
 <footer class="bar">
   <div class="wrap barin">
@@ -169,6 +183,14 @@ button{font:inherit;cursor:pointer}
     </div>
   </div>
 </section>
+<section id="wsheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="wtitle" hidden>
+  <div class="sin">
+    <div class="shead"><h2 id="wtitle" class="wt">كلماتي الصعبة</h2><button id="wclose" class="x" type="button" aria-label="سكّر">×</button></div>
+    <p class="wsub">الكلمات اللي غلطت فيها أو نسيتها. الكلمة تطلع من القائمة لما تقولها صح ٣ أيام مختلفة.</p>
+    <ul id="wlist" class="wlist"></ul>
+    <div><button id="wclear" class="btn" type="button">امسح السجل</button></div>
+  </div>
+</section>
 </div>
 <script src="data/baqarah.js"></script>
 <script src="engine.js"></script>
@@ -181,6 +203,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const digits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const store = { get(k, d) { try { const v = localStorage.getItem('tasmee.' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('tasmee.' + k, v); } catch (e) {} } };
 
+let credited = new Set(), warned = new Set();
 let words = [], els = [], tracker = null, cur = -1, hints = 0, listening = false, eng = null, actx = null, kbd = false, finished = false, lastAlert = -1, cardAt = -1;
 const inArtifact = !!(window.claude && typeof window.claude.use === 'function');
 
@@ -204,7 +227,8 @@ function build() {
   $('page').innerHTML = html.join('');
   els = Array.from($('page').querySelectorAll('.w'));
   tracker = new T.Tracker(words.map(w => w.key));
-  hints = 0; cur = -1; finished = false; lastAlert = -1; closeCard(); $('note').hidden = true; $('kin').value = '';
+  markWeak();
+  hints = 0; cur = -1; finished = false; lastAlert = -1; credited = new Set(); warned = new Set(); closeCard(); $('note').hidden = true; $('kin').value = '';
   setCur(0); score(); say(kbd ? KBD_HINT : 'اضغط المايك واقرأ من حفظك'); $('heard').textContent = '';
 }
 
@@ -228,6 +252,7 @@ function setCur(i) {
   const top = kbd ? $('kbd').getBoundingClientRect().bottom : 0;
   const bottom = Math.min(document.querySelector('.bar').getBoundingClientRect().top, vv ? vv.offsetTop + vv.height : innerHeight);
   if (r.top < top + 8 || r.bottom > bottom - 16) window.scrollBy({ top: r.top - (top + (bottom - top) * 0.3), behavior: 'smooth' });
+  warnNear();
 }
 
 function score() {
@@ -260,7 +285,10 @@ function beep() {
 }
 
 function handle(r) {
-  paint(r.changed); setCur(tracker.pe); score();
+  paint(r.changed);
+  for (const i of r.alerts) noteMiss(i);
+  for (let i = 0; i < tracker.pe - 1; i++) if (tracker.st[i] === 'ok' && !credited.has(i) && weak[wid(words[i])]) noteRight(i);
+  setCur(tracker.pe); score();
   const tail = tracker.lastWords.slice(-7).join(' ');
   $('heard').textContent = tail ? 'أسمع: ' + tail : (listening ? 'أسمعك…' : '');
   if (r.alerts.length) {
@@ -288,7 +316,7 @@ function setListening(on) {
   $('mic').classList.toggle('on', on);
   $('micpath').setAttribute('d', on ? STOP : MIC);
   $('mic').setAttribute('aria-label', on ? 'وقّف الاستماع' : 'ابدأ الاستماع');
-  if (on) { say('أسمعك… اقرأ', 'good'); $('heard').textContent = 'أسمعك…'; }
+  if (on) { say('أسمعك… اقرأ', 'good'); $('heard').textContent = 'أسمعك…'; warnNear(); }
   else if (!tracker.done()) say('وقّفت. اضغط المايك عشان تكمّل');
 }
 
@@ -407,6 +435,7 @@ function openCard(i) {
   if (st === 'wrong') { row('قلت', span('said', tracker.heard[i] || '—')); row('الصح', span('right', w.u)); }
   else if (st === 'skip') { row('نسيت', span('right', w.u)); }
   else { row('قبلها قلت', span('said extra', tracker.extra[i] || 'شي زيادة')); row('وبعدها', span('right', w.u)); }
+  const hist = weak[wid(w)]; if (hist && hist.c > 1) row('سجلّك', span('cnt', 'غلطت فيها ' + times(hist.c)));
   const ctx = $('sctx'); ctx.textContent = '';
   words.forEach((x, j) => { if (x.n !== w.n) return; const e = document.createElement(j === i ? 'mark' : 'span'); e.textContent = x.u; ctx.append(e, ' '); });
   ctx.appendChild(span('an', '﴿' + digits(w.n) + '﴾'));
@@ -424,14 +453,14 @@ $('payah').addEventListener('click', () => { const w = words[cardAt]; if (w) pla
 $('sprev').addEventListener('click', () => { const l = mistakes(); openCard(l[l.indexOf(cardAt) - 1]); });
 $('snext').addEventListener('click', () => { const l = mistakes(); openCard(l[l.indexOf(cardAt) + 1]); });
 $('sclose').addEventListener('click', closeCard);
-$('scrim').addEventListener('click', closeCard);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeCard(); });
+$('scrim').addEventListener('click', () => { closeCard(); closeWeak(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCard(); closeWeak(); } });
 $('sretry').addEventListener('click', () => {
   const n = words[cardAt] && words[cardAt].n; if (!n) return;
   const s = words.findIndex(x => x.n === n);
   closeCard();
   const ch = tracker.rewind(s); paint(ch);
-  for (let j = s; j < els.length; j++) els[j].classList.remove('peek');
+  for (let j = s; j < els.length; j++) { els[j].classList.remove('peek'); credited.delete(j); warned.delete(j); }
   finished = false; $('note').hidden = true; cur = -1; setCur(s); score();
   if (kbd) { $('kin').focus(); say('اقرأ آية ' + digits(n) + ' من جديد'); return; }
   if (!listening && eng) { try { eng.start(); } catch (e) { fail(''); return; } }
@@ -439,6 +468,62 @@ $('sretry').addEventListener('click', () => {
 });
 $('msg').addEventListener('click', () => { if ($('msg').classList.contains('tap') && tracker.st[lastAlert]) openCard(lastAlert); });
 $('score').addEventListener('click', () => { const l = mistakes(); if (l.length) openCard(l[0]); });
+
+// كلماتي الصعبة: تنحفظ بالجهاز، وتنبهك قبل ما توصلها
+const WKEY = 'weak.v1';
+let weak = {}; try { weak = JSON.parse(store.get(WKEY, '{}')) || {}; } catch (e) { weak = {}; }
+const saveWeak = () => store.set(WKEY, JSON.stringify(weak));
+const wid = w => D.number + ':' + w.n + ':' + w.k;
+const today = () => new Date().toDateString();
+const times = c => c === 1 ? 'مرة' : c === 2 ? 'مرتين' : digits(c) + (c <= 10 ? ' مرات' : ' مرة');
+function weakCount() { return Object.keys(weak).filter(k => k.startsWith(D.number + ':')).length; }
+function updWeakBtn() { const n = weakCount(); $('weakbtn').textContent = 'كلماتي الصعبة' + (n ? ' (' + digits(n) + ')' : ''); }
+function markWeak() { els.forEach((el, i) => el.classList.toggle('weak', !!weak[wid(words[i])])); updWeakBtn(); }
+function noteMiss(i) {
+  const id = wid(words[i]), r = weak[id] || { c: 0 };
+  r.c++; r.s = 0; r.t = Date.now(); r.d = today(); weak[id] = r; saveWeak();
+  els[i].classList.add('weak'); updWeakBtn();
+}
+function noteRight(i) {
+  credited.add(i);
+  const id = wid(words[i]), r = weak[id]; if (!r || r.d === today()) return;
+  r.d = today(); r.s = (r.s || 0) + 1;
+  if (r.s >= 3) { delete weak[id]; els[i].classList.remove('weak'); }
+  saveWeak(); updWeakBtn();
+}
+function warnNear() {
+  if (!(listening || kbd) || !tracker) return;
+  for (let j = cur; j <= cur + 1 && j < words.length; j++) {
+    if (j < 0 || tracker.st[j] || warned.has(j) || !weak[wid(words[j])]) continue;
+    warned.add(j);
+    say('انتبه: قرّبت من كلمة غلطت فيها قبل ' + times(weak[wid(words[j])].c), 'skp');
+    return;
+  }
+}
+function openWeak() {
+  const list = $('wlist'); list.textContent = '';
+  const ids = Object.keys(weak).filter(k => k.startsWith(D.number + ':')).sort((a, b) => weak[b].c - weak[a].c || (+a.split(':')[1]) - (+b.split(':')[1]));
+  if (!ids.length) { const p = document.createElement('p'); p.className = 'wempty'; p.textContent = 'ما عندك كلمات صعبة لين الحين. كمّل تسميع!'; list.appendChild(p); }
+  for (const id of ids) {
+    const [, n, k] = id.split(':').map(Number), ay = D.ayahs.find(a => a.n === n); if (!ay) continue;
+    const r = weak[id], li = document.createElement('li');
+    li.append(span('wa', 'آية ' + digits(n)), span('ww', ay.u[k - 1].split('|')[0]), span('wc', 'غلطت ' + times(r.c) + ' · صح ' + digits(r.s || 0) + ' من ٣ أيام'));
+    const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'سمّعها';
+    b.onclick = () => { if (listening && eng) { eng.stop(); setListening(false); } $('from').value = n; $('to').value = n; closeWeak(); build(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    li.appendChild(b); list.appendChild(li);
+  }
+  $('wclear').textContent = 'امسح السجل'; $('wclear').dataset.sure = ''; $('wclear').hidden = !ids.length;
+  closeCard(); $('scrim').hidden = false; $('wsheet').hidden = false; $('wclose').focus({ preventScroll: true });
+}
+function closeWeak() { $('wsheet').hidden = true; if ($('sheet').hidden) $('scrim').hidden = true; }
+$('weakbtn').addEventListener('click', openWeak);
+$('wclose').addEventListener('click', closeWeak);
+$('wclear').addEventListener('click', () => {
+  const b = $('wclear');
+  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'متأكد؟ اضغط مرة ثانية للمسح'; return; }
+  for (const k of Object.keys(weak)) if (k.startsWith(D.number + ':')) delete weak[k];
+  saveWeak(); markWeak(); openWeak();
+});
 
 if (IOS && inArtifact) setKeyboard(true);
 $('from').value = store.get('from', '1'); $('to').value = store.get('to', '5');
