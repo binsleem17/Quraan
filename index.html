@@ -228,6 +228,7 @@ function build() {
   els = Array.from($('page').querySelectorAll('.w'));
   tracker = new T.Tracker(words.map(w => w.key));
   markWeak();
+  practice = null; clearTimeout(prTimer);
   hints = 0; cur = -1; finished = false; lastAlert = -1; credited = new Set(); warned = new Set(); closeCard(); $('note').hidden = true; $('kin').value = '';
   setCur(0); score(); say(kbd ? KBD_HINT : 'اضغط المايك واقرأ من حفظك'); $('heard').textContent = '';
 }
@@ -297,12 +298,18 @@ function handle(r) {
     else sayWord('نسيت كلمة: ', 'skp', w.u);
     beep();
   }
-  if (tracker.done()) finish();
+  if (practice && tracker.pe >= practice.e) {
+    clearTimeout(prTimer);
+    const last = tracker.st[practice.e - 1];
+    if (last === 'ok' || last === 'fixed') endPractice(true); else prTimer = setTimeout(() => endPractice(true), 1500);
+    return;
+  }
+  if (!practice && tracker.done()) finish();
 }
 
 function finish() {
   if (finished) return; finished = true;
-  if (listening && eng) eng.stop();
+  if (listening && eng) { eng.stop(); setListening(false); }
   if (kbd) $('kin').blur();
   const c = tracker.counts(), bad = c.wrong + c.skip;
   say(bad ? 'خلصت المقطع — راجع الكلمات الملوّنة' : 'ما شاء الله، تسميع كامل بدون غلط', bad ? 'bad' : 'good');
@@ -348,10 +355,15 @@ $('kin').addEventListener('input', () => { const k = $('kin'); k.scrollTop = k.s
 // المتصفح: Web Speech API (Chrome و Safari)
 function makeWeb(SR) {
   let rec = null, on = false;
-  const api = { kind: 'web', start() { on = true; begin(true); }, stop() { on = false; try { rec && rec.stop(); } catch (e) {} } };
+  const api = {
+    kind: 'web',
+    start() { on = true; begin(true); },
+    stop() { on = false; const r = rec; rec = null; if (r) { try { r.abort(); } catch (e) {} handle(tracker.endSession()); } }
+  };
   function begin(first) {
-    rec = new SR(); rec.lang = 'ar-SA'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
-    rec.onresult = e => {
+    const r = new SR(); rec = r; r.lang = 'ar-SA'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    r.onresult = e => {
+      if (r !== rec) return;
       const segs = [];
       for (let i = 0; i < e.results.length; i++) {
         const r = e.results[i], tx = (r[0] && r[0].transcript || '').trim(); if (!tx) continue;
@@ -361,15 +373,21 @@ function makeWeb(SR) {
       }
       handle(tracker.feed(segs.filter(s => s.f).map(s => s.tx).join(' '), segs.filter(s => !s.f).map(s => s.tx).join(' ')));
     };
-    rec.onerror = e => {
+    r.onerror = e => {
+      if (r !== rec) return;
       if (e.error === 'network') { say(ERR.network, 'bad'); return; }
       if (!ERR[e.error]) return;
       on = false;
       if (!first && e.error === 'not-allowed') { setListening(false); say('وقف الاستماع. اضغط المايك عشان تكمّل'); }
       else fail(e.error);
     };
-    rec.onend = () => { handle(tracker.endSession()); if (on) setTimeout(() => { if (on) { try { begin(false); } catch (err) { on = false; fail(''); } } }, 60); else if (listening) setListening(false); };
-    rec.start();
+    r.onend = () => {
+      if (r !== rec) return;
+      handle(tracker.endSession());
+      if (on) setTimeout(() => { if (on && rec === r) { try { begin(false); } catch (err) { on = false; rec = null; fail(''); } } }, 60);
+      else { rec = null; if (listening) setListening(false); }
+    };
+    r.start();
     if (first) setListening(true);
   }
   return api;
@@ -395,7 +413,7 @@ if (window.claude && typeof window.claude.use === 'function') {
 
 $('mic').addEventListener('click', () => {
   if (kbd) { $('kin').focus(); say('اضغط زر المايك اللي بالكيبورد واقرأ'); return; }
-  if (listening) { eng && eng.stop(); setListening(false); return; }
+  if (listening) { eng && eng.stop(); setListening(false); if (practice) endPractice(false); return; }
   if (!eng) { say('متصفحك ما يدعم التعرف على الصوت. افتح الموقع من Chrome أو Safari', 'bad'); return; }
   if (tracker.done()) build();
   try { eng.start(); } catch (e) { fail(''); return; }
@@ -416,7 +434,7 @@ $('page').addEventListener('click', e => {
   if (tracker.st[i] || el.classList.contains('peek')) return;
   el.classList.add('peek'); hints++; score();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && listening && eng) { eng.stop(); setListening(false); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && listening && eng) { eng.stop(); setListening(false); if (practice) endPractice(false); } });
 
 // بطاقة التصحيح: شنو قلت، شنو الصح، اسمعها، وأعد الآية
 const LABEL = { wrong: 'كلمة غلط', skip: 'كلمة ناقصة', fixed: 'زيادة أو تردد' };
@@ -457,15 +475,32 @@ $('scrim').addEventListener('click', () => { closeCard(); closeWeak(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCard(); closeWeak(); } });
 $('sretry').addEventListener('click', () => {
   const n = words[cardAt] && words[cardAt].n; if (!n) return;
-  const s = words.findIndex(x => x.n === n);
   closeCard();
-  const ch = tracker.rewind(s); paint(ch);
-  for (let j = s; j < els.length; j++) { els[j].classList.remove('peek'); credited.delete(j); warned.delete(j); }
+  if (listening && eng) { eng.stop(); setListening(false); }
+  if (practice) endPractice(false, true);
+  const s = words.findIndex(x => x.n === n), e = s + words.filter(x => x.n === n).length;
+  practice = { n, s, e, snap: tracker.snapshot() };
+  paint(tracker.rewind(s));
+  for (let j = s; j < e; j++) { els[j].classList.remove('peek'); credited.delete(j); warned.delete(j); }
   finished = false; $('note').hidden = true; cur = -1; setCur(s); score();
   if (kbd) { $('kin').focus(); say('اقرأ آية ' + digits(n) + ' من جديد'); return; }
-  if (!listening && eng) { try { eng.start(); } catch (e) { fail(''); return; } }
+  if (eng) { try { eng.start(); } catch (err) { fail(''); return; } }
   say('اقرأ آية ' + digits(n) + ' من جديد', 'good');
 });
+let practice = null, prTimer = 0;
+function endPractice(done, quiet) {
+  const pr = practice; if (!pr) return;
+  practice = null; clearTimeout(prTimer);
+  if (listening && eng) { eng.stop(); setListening(false); }
+  let bad = 0;
+  for (let i = pr.s; i < pr.e; i++) if (tracker.st[i] === 'wrong' || tracker.st[i] === 'skip') bad++;
+  paint(tracker.restore(pr.snap, Math.min(tracker.pe, pr.e)));
+  cur = -1; setCur(tracker.pe); score();
+  if (quiet) return;
+  if (!done) say('وقّفت الإعادة. اضغط المايك عشان تكمّل من مكانك');
+  else if (bad) { say('آية ' + digits(pr.n) + ': لسا فيها ' + digits(bad) + ' غلط. اضغط الكلمة الملوّنة وجرّب مرة ثانية', 'bad'); beep(); }
+  else say('ما شاء الله! قلت آية ' + digits(pr.n) + ' صح. اضغط المايك عشان تكمّل', 'good');
+}
 $('msg').addEventListener('click', () => { if ($('msg').classList.contains('tap') && tracker.st[lastAlert]) openCard(lastAlert); });
 $('score').addEventListener('click', () => { const l = mistakes(); if (l.length) openCard(l[0]); });
 

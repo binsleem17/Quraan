@@ -202,6 +202,23 @@
     return changed;
   };
 
+  // نسخة من الحالة قبل التدريب على آية، وترجيعها بعده
+  Tracker.prototype.snapshot = function () {
+    var al = {}; for (var k in this.alerted) al[k] = 1;
+    return { st: this.st.slice(), heard: this.heard.slice(), extra: this.extra.slice(), alerted: al, pe: this.pe };
+  };
+
+  Tracker.prototype.restore = function (snap, from) {
+    var changed = [], np = snap.pe > from ? snap.pe : Math.min(this.pe, from);
+    for (var i = from; i < this.st.length; i++) {
+      if (this.st[i] !== snap.st[i]) changed.push(i);
+      this.st[i] = snap.st[i]; this.heard[i] = snap.heard[i]; this.extra[i] = snap.extra[i];
+      if (snap.alerted[i]) this.alerted[i] = 1; else delete this.alerted[i];
+    }
+    this.p = this.pe = np; this.consumed = this.lastWords.length;
+    return changed;
+  };
+
   Tracker.prototype.endSession = function () {
     this.p = this.pe; this.consumed = 0; this.lastWords = [];
     return { changed: [], alerts: this._alerts(true) };
