@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e4d3a">
 <title>تسميع القرآن</title>
 <meta name="claude:search" content="A Quran memorization checker for Surat Al-Baqarah: pick a range of ayahs, press the microphone and recite from memory. Hidden words appear as you say them; wrong, skipped or extra words are marked in red, orange or yellow with a short alert. Looks like a white mushaf page on a deep green ground with a sticky microphone bar, similar to a tasmee or hifz review app.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -75,8 +76,10 @@ button{font:inherit;cursor:pointer}
 .mic.on{background:var(--bad)}
 .mic.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--bad);animation:pulse 1.4s ease-out infinite}
 .mic.wait{opacity:.6}
+.bar.alert{animation:alert .9s ease-out}
+@keyframes alert{from{background:var(--badbg)}to{background:var(--paper)}}
 @keyframes pulse{from{transform:scale(.9);opacity:.8}to{transform:scale(1.25);opacity:0}}
-@media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok{animation:none}}
+@media (prefers-reduced-motion:reduce){.mic.on::after,.w.ok,.bar.alert{animation:none}}
 @media (max-width:640px){.barin{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"live live" "score btns"}.controls{width:100%}}
 </style>
 </head>
@@ -178,9 +181,11 @@ function sayWord(prefix, cls, word, extra) {
   if (extra) m.appendChild(document.createTextNode(extra));
 }
 
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function beep() {
+  const bar = document.querySelector('.bar'); bar.classList.remove('alert'); void bar.offsetWidth; bar.classList.add('alert');
   try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
-  if (!actx) return;
+  if (!actx || IOS) return;
   try {
     const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
     o.type = 'sine'; o.frequency.value = 330;
@@ -219,9 +224,10 @@ function setListening(on) {
   else if (!tracker.done()) say('وقّفت. اضغط المايك عشان تكمّل');
 }
 
+const IOS_HELP = 'فعّل الإملاء بالآيفون: الإعدادات ← عام ← لوحة المفاتيح ← تفعيل الإملاء، وبعدين جرّب';
 const ERR = {
   'not-allowed': 'المايك مو مسموح. اسمح للمتصفح يستخدم المايك وجرب مرة ثانية',
-  'service-not-allowed': 'المتصفح ما سمح بالتعرف على الصوت. جرّب Chrome أو Safari',
+  'service-not-allowed': IOS_HELP,
   'audio-capture': 'ما لقيت مايك شغال بالجهاز',
   'network': 'التعرف على الصوت يحتاج إنترنت',
   'not_granted': 'المايك مو مسموح لهالصفحة',
@@ -246,7 +252,13 @@ function makeWeb(SR) {
       }
       handle(tracker.feed(segs.filter(s => s.f).map(s => s.tx).join(' '), segs.filter(s => !s.f).map(s => s.tx).join(' ')));
     };
-    rec.onerror = e => { if (ERR[e.error] && e.error !== 'network') { on = false; fail(e.error); } else if (e.error === 'network') say(ERR.network, 'bad'); };
+    rec.onerror = e => {
+      if (e.error === 'network') { say(ERR.network, 'bad'); return; }
+      if (!ERR[e.error]) return;
+      on = false;
+      if (!first && e.error === 'not-allowed') { setListening(false); say('وقف الاستماع. اضغط المايك عشان تكمّل'); }
+      else fail(e.error);
+    };
     rec.onend = () => { handle(tracker.endSession()); if (on) setTimeout(() => { if (on) { try { begin(false); } catch (err) { on = false; fail(''); } } }, 60); else if (listening) setListening(false); };
     rec.start();
     if (first) setListening(true);
@@ -277,7 +289,7 @@ $('mic').addEventListener('click', () => {
   if (!eng) { say('متصفحك ما يدعم التعرف على الصوت. افتح الموقع من Chrome أو Safari', 'bad'); return; }
   if (tracker.done()) build();
   try { eng.start(); } catch (e) { fail(''); return; }
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume && actx.resume(); } catch (e) {}
+  if (!IOS) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume && actx.resume(); } catch (e) {} }
 });
 $('reset').addEventListener('click', () => { if (listening && eng) { eng.stop(); setListening(false); } build(); });
 $('range').addEventListener('change', e => {
