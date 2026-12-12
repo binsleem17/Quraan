@@ -68,7 +68,6 @@
         while (j < raw.length && letterOf(raw[j])) { lt += letterOf(raw[j]); j++; }
         if (j - i >= 2 || LN1[raw[i]]) { out.push('~' + lt); i = j - 1; continue; }
       }
-      if (raw[i] === 'يا' && i + 1 < raw.length) { out.push('يا' + raw[i + 1]); i++; continue; }
       out.push(raw[i]);
     }
     if (atStart) { out = stripLead(out, ISTIADHA); out = stripLead(out, BASMALA); }
@@ -100,13 +99,13 @@
     return 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.8;
   }
 
-  var C = { SUB: 1, SKIP_OPEN: 1.2, SKIP_EXT: 0.4, EXTRA_OPEN: 1.0, EXTRA_EXT: 0.5, JOIN: 0.1 };
+  var C = { SUB: 1, SKIP_OPEN: 1.2, SKIP_EXT: 0.4, EXTRA_OPEN: 1.0, EXTRA_EXT: 0.6, JOIN: 0.1, END: 0.7 };
   var special = function (a) { return a.indexOf('#') >= 0 || a.indexOf('~') >= 0; };
   var INF = 1e9;
 
   /* يحاذي كلمات الكلام T مع النص keys ابتداءً من start.
    * يرجع: end (أول كلمة ما وصلها) و marks لكل كلمة من start لين end. */
-  function alignRun(T, keys, start, alts) {
+  function alignRun(T, keys, start, alts, upto) {
     var m = T.length;
     var n = Math.min(keys.length - start, m * 2 + 40);
     if (m === 0 || n <= 0) return { end: start, marks: [] };
@@ -127,7 +126,7 @@
     for (i = 1; i < m; i++) {
       var tt = T[i - 1] + T[i];
       if ((h = kmap[tt])) for (q = 0; q < h.length; q++) eqm[i * n + h[q]] = 1;
-      if (special(tt)) for (j = 0; j < n; j++) if (same(tt, keys[start + j])) eqm[i * n + j] = 1;
+      if (special(tt) || T[i - 1] === 'يا') for (j = 0; j < n; j++) if (same(tt, keys[start + j])) eqm[i * n + j] = 1;
     }
     for (i = 0; i < m; i++) {
       if ((h = pmap[T[i]])) for (q = 0; q < h.length; q++) eqs[i * n + h[q]] = 1;
@@ -170,10 +169,13 @@
       }
     }
 
-    // النهاية حرة بالنص: ناخذ أقل تكلفة، ولو تساوت ناخذ الأبعد
+    // النهاية حرة بالنص: ناخذ أقل تكلفة، ولو تساوت ناخذ الأبعد.
+    // لو آخر كلمة قلتها هي آخر كلمة بالنص، نفضّل ننهي عندها (حتى لو نسيت اللي قبلها)
     var bestCost = INF, bestJ = 0, bestS = 2, last = m * W;
+    var endHit = start + n === keys.length && (eq[(m - 1) * n + n - 1] || (m >= 2 && eqm[(m - 1) * n + n - 1]));
     for (j = 0; j <= n; j++) {
-      if (M[last + j] <= bestCost + 1e-9) { bestCost = Math.min(bestCost, M[last + j]); bestJ = j; bestS = 0; }
+      var cm = M[last + j] - (j === n && endHit ? C.END : 0);
+      if (cm <= bestCost + 1e-9) { bestCost = Math.min(bestCost, cm); bestJ = j; bestS = 0; }
       if (I[last + j] < bestCost - 1e-9) { bestCost = I[last + j]; bestJ = j; bestS = 2; }
     }
 
@@ -183,7 +185,7 @@
       var y = i * W + j;
       if (s === 0) {
         var kk = kM[y]; s = bM[y];
-        if (kk === 1) { ops.push({ t: 'ok', i: i - 1, j: j - 1 }); i -= 2; j--; }
+        if (kk === 1) { ops.push({ t: 'ok', i: i - 1, j: j - 1, mg: 1 }); i -= 2; j--; }
         else if (kk === 2) { ops.push({ t: 'ok', i: i - 1, j: j - 1 }, { t: 'ok', i: i - 1, j: j - 2 }); i--; j -= 2; }
         else { ops.push({ t: eq[(i - 1) * n + j - 1] ? 'ok' : 'wrong', i: i - 1, j: j - 1 }); i--; j--; }
       }
@@ -191,6 +193,18 @@
       else { ops.push({ t: 'extra', i: i - 1 }); s = bI[y]; i--; }
     }
     ops.reverse();
+
+    // نثبّت بس الكلام اللي قبل upto، بس القرار انحسب وهو شايف اللي بعده
+    var used = m;
+    if (upto !== undefined && upto < m) {
+      var P = 0;
+      while (P < ops.length && !(ops[P].i !== undefined && ops[P].i >= upto)) P++;
+      used = upto;
+      if (P < ops.length && ops[P].mg && ops[P].i - 1 < upto) { used = ops[P].i + 1; P++; } // كلمتين انضمت: لا نقسمها
+      ops = ops.slice(0, P);
+      while (ops.length && ops[ops.length - 1].t === 'skip') ops.pop();
+      bestJ = 0; for (k = 0; k < ops.length; k++) if (ops[k].j !== undefined && ops[k].j + 1 > bestJ) bestJ = ops[k].j + 1;
+    }
 
     var marks = [], extraFlag = false, extras = [], lastJ = -1;
     for (var k = 0; k < ops.length; k++) {
@@ -208,7 +222,7 @@
       if (op.t !== 'skip') { extraFlag = false; extras = []; }
       else marks.push({ i: start + op.j, st: 'skip' });
     }
-    return { end: start + bestJ, marks: marks, cost: bestCost };
+    return { end: start + bestJ, marks: marks, cost: bestCost, used: used };
   }
 
   /* يتابع القراءة على مدى جلسات استماع متتالية */
@@ -272,12 +286,14 @@
       all = all.slice(off);
       fin = fin.slice(Math.min(off, fin.length));
     }
-    // نثبّت الكلام القديم أول بأول عشان تبقى الحسبة خفيفة
-    if (fin.length - this.consumed >= 30) cut = fin.length;
+    // نثبّت الكلام القديم أول بأول عشان تبقى الحسبة خفيفة،
+    // ونخلي آخر كم كلمة بدون تثبيت، والقرار ينحسب وهو شايف الكلام اللي بعده
+    if (fin.length - this.consumed >= 30) cut = fin.length - 8;
     else if (all.length - this.consumed > 60) cut = all.length - 15;
     if (cut > this.consumed) {
-      changed = changed.concat(this._apply(alignRun(all.slice(this.consumed, cut), this.keys, this.p, this.alts), true));
-      this.consumed = cut;
+      var rc = alignRun(all.slice(this.consumed), this.keys, this.p, this.alts, cut - this.consumed);
+      changed = changed.concat(this._apply(rc, true));
+      this.consumed += rc.used;
     }
     var words = all.slice(this.consumed);
     this.lastWords = all;

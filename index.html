@@ -231,9 +231,9 @@ button{font:inherit;cursor:pointer}
   </div>
 </section>
 </div>
-<script src="data/baqarah.js?v=4"></script>
-<script src="data/baqarah-timing.js?v=4"></script>
-<script src="engine.js?v=4"></script>
+<script src="data/baqarah.js?v=5"></script>
+<script src="data/baqarah-timing.js?v=5"></script>
+<script src="engine.js?v=5"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -268,7 +268,7 @@ function render(desc) {
 
 // متتبع جديد للكلمات المرسومة (prev: نكمّل على نفس جلسة المايك)
 function fresh(prev) {
-  tracker = new T.Tracker(words.map(w => w.key), words.map(w => alias[wid(w)] ? alias[wid(w)].slice() : null));
+  tracker = new T.Tracker(words.map(w => w.key), words.map(w => Array.isArray(alias[wid(w)]) ? alias[wid(w)].slice() : null));
   if (prev) tracker.carry(prev);
   markWeak();
   practice = null; clearTimeout(prTimer); clearTimeout(hzTimer);
@@ -276,11 +276,12 @@ function fresh(prev) {
   setCur(0); score();
 }
 
+let built = '';
 function build() {
   const max = D.ayahs.length;
   let a = Math.min(max, Math.max(1, parseInt($('from').value, 10) || 1));
   let b = Math.min(max, Math.max(a, parseInt($('to').value, 10) || a));
-  $('from').value = a; $('to').value = b;
+  $('from').value = a; $('to').value = b; built = a + '-' + b;
   store.set('from', a); store.set('to', b);
   const desc = [];
   for (let n = a; n <= b; n++) D.ayahs[n - 1].u.forEach((_, k) => desc.push({ n, k, t: 1 }));
@@ -325,7 +326,7 @@ const shown = w => String(w || '').replace(/[~#]/g, '');
 let waitMsg = false, readyT = 0;
 function say(text, cls) { waitMsg = false; const m = $('msg'); m.textContent = ''; m.classList.remove('tap'); const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; m.appendChild(s); }
 function sayWord(prefix, cls, word, extra) {
-  const m = $('msg'); m.textContent = '';
+  waitMsg = false; const m = $('msg'); m.textContent = '';
   const s = document.createElement('span'); s.className = cls; s.textContent = prefix; m.appendChild(s);
   const q = document.createElement('q'); q.textContent = word; m.appendChild(q);
   if (extra) m.appendChild(document.createTextNode(extra));
@@ -517,6 +518,9 @@ $('reset').addEventListener('click', () => {
 });
 $('range').addEventListener('change', e => {
   if (e.target.id === 'hide') { $('page').classList.toggle('hide', e.target.checked); store.set('hide', e.target.checked ? '1' : '0'); return; }
+  // نفس الآيات (مثلاً ضغطت المربع وطلعت بدون تغيير): لا نمسح تسميعك
+  const max = D.ayahs.length, a = Math.min(max, Math.max(1, parseInt($('from').value, 10) || 1)), b = Math.min(max, Math.max(a, parseInt($('to').value, 10) || a));
+  if (a + '-' + b === built && mode === 'tasmee') { $('from').value = a; $('to').value = b; return; }
   if (listening && eng) { eng.stop(); setListening(false); }
   build();
 });
@@ -575,7 +579,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCard(
 // «قلتها صح»: التعرف على الصوت غلط مو انت. تنحسب صح، ونتعلّم شلون يسمعها جهازك بهالمكان
 function acceptWord(i) {
   const w = words[i], id = wid(w), heard = tracker.st[i] === 'wrong' ? tracker.heard[i] : '';
-  if (heard) { const a = alias[id] || (alias[id] = []); if (!a.includes(heard)) { a.push(heard); if (a.length > 5) a.shift(); } saveAlias(); }
+  if (heard) { learn(id, heard); saveAlias(); }
   if (weak[id]) { delete weak[id]; saveWeak(); }
   paint(tracker.accept(i, heard)); markWeak(); score();
 }
@@ -587,7 +591,7 @@ $('sok').addEventListener('click', () => {
   if (l.length) openCard(l.find(j => j > i) ?? l[0]); else closeCard();
   if (finished && mode !== 'hifz') { finished = false; finish(); if (!l.length) return; }
   say(wasWrong ? 'تمام ✓ حسبتها صح، والمرة الجاية بقبلها منك' : 'تمام ✓ حسبتها صح', 'good');
-  if (mode === 'hifz' && hz) hzCheck();
+  if (mode === 'hifz' && hz) { if (hz.review && hz.revDone) { hz.revBad = badCount(); hzPanel(); } else hzCheck(); }
 });
 $('sretry').addEventListener('click', () => {
   const n = words[cardAt] && words[cardAt].n; if (!n) return;
@@ -628,8 +632,12 @@ const AKEY = 'alias.v1';
 let alias = {}; try { alias = JSON.parse(store.get(AKEY, '{}')) || {}; } catch (e) { alias = {}; }
 if (typeof alias !== 'object' || Array.isArray(alias)) alias = {};
 const saveAlias = () => store.set(AKEY, JSON.stringify(alias));
+// نتذكر آخر ٥ سماعات لكل كلمة
+function learn(id, heard) { const a = Array.isArray(alias[id]) ? alias[id] : (alias[id] = []); if (!a.includes(heard)) { a.push(heard); if (a.length > 5) a.shift(); } }
 const WKEY = 'weak.v1';
 let weak = {}; try { weak = JSON.parse(store.get(WKEY, '{}')) || {}; } catch (e) { weak = {}; }
+if (typeof weak !== 'object' || Array.isArray(weak)) weak = {};
+for (const k in weak) if (!weak[k] || typeof weak[k] !== 'object' || !(weak[k].c > 0)) delete weak[k];
 const saveWeak = () => store.set(WKEY, JSON.stringify(weak));
 const wid = w => D.number + ':' + w.n + ':' + w.k;
 const today = () => new Date().toDateString();
@@ -644,7 +652,7 @@ function noteMiss(i) {
 }
 // يشيل الكلمة من «كلماتي الصعبة» على طول
 function clearWeak(i) {
-  const id = wid(words[i]); if (!weak[id]) return false;
+  const id = wid(words[i]); if (!weak[id] || (els[i] && els[i].classList.contains('peek'))) return false;
   delete weak[id]; saveWeak(); if (els[i]) els[i].classList.remove('weak'); updWeakBtn(); return true;
 }
 // قلتها صح (بأي وضع): تنشال من القائمة على طول
@@ -666,7 +674,7 @@ function openWeak() {
   const ids = Object.keys(weak).filter(k => k.startsWith(D.number + ':')).sort((a, b) => weak[b].c - weak[a].c || (+a.split(':')[1]) - (+b.split(':')[1]));
   if (!ids.length) { const p = document.createElement('p'); p.className = 'wempty'; p.textContent = 'ما عندك كلمات صعبة لين الحين. كمّل تسميع!'; list.appendChild(p); }
   for (const id of ids) {
-    const [, n, k] = id.split(':').map(Number), ay = D.ayahs.find(a => a.n === n); if (!ay) continue;
+    const [, n, k] = id.split(':').map(Number), ay = D.ayahs.find(a => a.n === n); if (!ay || !ay.u[k - 1]) continue;
     const r = weak[id], li = document.createElement('li');
     li.append(span('wa', 'آية ' + digits(n)), span('ww', ay.u[k - 1].split('|')[0]), span('wc', 'غلطت ' + times(r.c)));
     const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'سمّعها';
@@ -880,7 +888,7 @@ function hzCheck() {
 function hzAccept() {
   const miss = hz && hz.miss; if (!miss) return;
   for (const x of miss) {
-    if (x.st === 'wrong' && x.heard) { const a = alias[x.id] || (alias[x.id] = []); if (!a.includes(x.heard)) { a.push(x.heard); if (a.length > 5) a.shift(); } }
+    if (x.st === 'wrong' && x.heard) learn(x.id, x.heard);
     delete weak[x.id];
   }
   saveAlias(); saveWeak(); hz.miss = null;
