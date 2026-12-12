@@ -575,7 +575,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCard(
 function acceptWord(i) {
   const w = words[i], id = wid(w), heard = tracker.st[i] === 'wrong' ? tracker.heard[i] : '';
   if (heard) { const a = alias[id] || (alias[id] = []); if (!a.includes(heard)) { a.push(heard); if (a.length > 5) a.shift(); } saveAlias(); }
-  if (tracker.alerted[i]) { const r = weak[id]; if (r && r.c > 0) { r.c--; if (r.c <= 0) delete weak[id]; saveWeak(); } }
+  if (weak[id]) { delete weak[id]; saveWeak(); }
   paint(tracker.accept(i, heard)); markWeak(); score();
 }
 $('sok').addEventListener('click', () => {
@@ -607,14 +607,17 @@ function endPractice(done, quiet) {
   const pr = practice; if (!pr) return;
   practice = null; clearTimeout(prTimer);
   if (listening && eng) { eng.stop(); setListening(false); }
-  let bad = 0;
-  for (let i = pr.s; i < pr.e; i++) if (tracker.st[i] === 'wrong' || tracker.st[i] === 'skip') bad++;
+  let bad = 0, cl = pr.cleared || 0;
+  for (let i = pr.s; i < pr.e; i++) {
+    if (tracker.st[i] === 'wrong' || tracker.st[i] === 'skip') bad++;
+    else if (tracker.st[i] === 'ok' && clearWeak(i)) cl++;
+  }
   paint(tracker.restore(pr.snap, Math.min(tracker.pe, pr.e)));
   cur = -1; setCur(tracker.pe); score();
   if (quiet) return;
   if (!done) say('وقّفت الإعادة. اضغط المايك عشان تكمّل من مكانك');
   else if (bad) { say('آية ' + digits(pr.n) + ': لسا فيها ' + digits(bad) + ' غلط. اضغط الكلمة الملوّنة وجرّب مرة ثانية', 'bad'); beep(); }
-  else say('ما شاء الله! قلت آية ' + digits(pr.n) + ' صح. اضغط المايك عشان تكمّل', 'good');
+  else say('ما شاء الله! قلت آية ' + digits(pr.n) + ' صح' + (cl ? ' وشلتها من كلماتك الصعبة' : '') + '. اضغط المايك عشان تكمّل', 'good');
 }
 $('msg').addEventListener('click', () => { if ($('msg').classList.contains('tap') && tracker.st[lastAlert]) openCard(lastAlert); });
 $('score').addEventListener('click', () => { const l = mistakes(); if (l.length) openCard(l[0]); });
@@ -638,8 +641,16 @@ function noteMiss(i) {
   r.c++; r.s = 0; r.t = Date.now(); r.d = today(); weak[id] = r; saveWeak();
   els[i].classList.add('weak'); updWeakBtn();
 }
+// يشيل الكلمة من «كلماتي الصعبة» على طول
+function clearWeak(i) {
+  const id = wid(words[i]); if (!weak[id]) return false;
+  delete weak[id]; saveWeak(); if (els[i]) els[i].classList.remove('weak'); updWeakBtn(); return true;
+}
+// قاعد تعيد (آية بعد «أعيد هالآية»، أو خطوة حفظ ما نجحت): اللي تقوله صح ينشال على طول
+const fixing = i => (practice && i >= practice.s && i < practice.e) || (mode === 'hifz' && hz && !hz.review && hz.fails > 0);
 function noteRight(i) {
   credited.add(i);
+  if (fixing(i)) { if (clearWeak(i) && practice) practice.cleared = (practice.cleared || 0) + 1; return; }
   const id = wid(words[i]), r = weak[id]; if (!r || r.d === today()) return;
   r.d = today(); r.s = (r.s || 0) + 1;
   if (r.s >= 3) { delete weak[id]; els[i].classList.remove('weak'); }
@@ -874,7 +885,7 @@ function hzAccept() {
   const miss = hz && hz.miss; if (!miss) return;
   for (const x of miss) {
     if (x.st === 'wrong' && x.heard) { const a = alias[x.id] || (alias[x.id] = []); if (!a.includes(x.heard)) { a.push(x.heard); if (a.length > 5) a.shift(); } }
-    const r = weak[x.id]; if (x.al && r && r.c > 0) { r.c--; if (r.c <= 0) delete weak[x.id]; }
+    delete weak[x.id];
   }
   saveAlias(); saveWeak(); hz.miss = null;
   hzPass();
@@ -885,6 +896,7 @@ function hzJudge() {
   if (hz) hz.miss = null;
   if (!hz || hz.done || (hz.review && hz.revDone) || tracker.pe < words.length) return;
   for (const i of tracker.flush()) noteMiss(i);
+  if (!hz.review && hz.fails > 0) words.forEach((_, i) => { if (tracker.st[i] === 'ok') clearWeak(i); });
   const bad = badCount();
   if (hz.review) hzReviewEnd(bad);
   else if (bad || hints) hzFail(bad);
