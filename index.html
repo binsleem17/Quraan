@@ -373,6 +373,7 @@ function handle(r) {
 function finish() {
   if (finished) return; finished = true;
   if (listening && eng) { eng.stop(); setListening(false); }
+  words.forEach((_, i) => { if (tracker.st[i] === 'ok') clearWeak(i); });
   if (kbd) $('kin').blur();
   const c = tracker.counts(), bad = c.wrong + c.skip;
   say(bad ? 'خلصت المقطع — راجع الكلمات الملوّنة' : 'ما شاء الله، تسميع كامل بدون غلط', bad ? 'bad' : 'good');
@@ -638,7 +639,7 @@ function updWeakBtn() { const n = weakCount(); $('weakbtn').textContent = 'كل�
 function markWeak() { els.forEach((el, i) => el.classList.toggle('weak', !!weak[wid(words[i])])); updWeakBtn(); }
 function noteMiss(i) {
   const id = wid(words[i]), r = weak[id] || { c: 0 };
-  r.c++; r.s = 0; r.t = Date.now(); r.d = today(); weak[id] = r; saveWeak();
+  r.c++; r.t = Date.now(); r.d = today(); weak[id] = r; saveWeak();
   els[i].classList.add('weak'); updWeakBtn();
 }
 // يشيل الكلمة من «كلماتي الصعبة» على طول
@@ -646,15 +647,10 @@ function clearWeak(i) {
   const id = wid(words[i]); if (!weak[id]) return false;
   delete weak[id]; saveWeak(); if (els[i]) els[i].classList.remove('weak'); updWeakBtn(); return true;
 }
-// قاعد تعيد (آية بعد «أعيد هالآية»، أو خطوة حفظ ما نجحت): اللي تقوله صح ينشال على طول
-const fixing = i => (practice && i >= practice.s && i < practice.e) || (mode === 'hifz' && hz && !hz.review && hz.fails > 0);
+// قلتها صح (بأي وضع): تنشال من القائمة على طول
 function noteRight(i) {
   credited.add(i);
-  if (fixing(i)) { if (clearWeak(i) && practice) practice.cleared = (practice.cleared || 0) + 1; return; }
-  const id = wid(words[i]), r = weak[id]; if (!r || r.d === today()) return;
-  r.d = today(); r.s = (r.s || 0) + 1;
-  if (r.s >= 3) { delete weak[id]; els[i].classList.remove('weak'); }
-  saveWeak(); updWeakBtn();
+  if (clearWeak(i) && practice && i >= practice.s && i < practice.e) practice.cleared = (practice.cleared || 0) + 1;
 }
 function warnNear() {
   if (!(listening || kbd) || !tracker) return;
@@ -672,7 +668,7 @@ function openWeak() {
   for (const id of ids) {
     const [, n, k] = id.split(':').map(Number), ay = D.ayahs.find(a => a.n === n); if (!ay) continue;
     const r = weak[id], li = document.createElement('li');
-    li.append(span('wa', 'آية ' + digits(n)), span('ww', ay.u[k - 1].split('|')[0]), span('wc', 'غلطت ' + times(r.c) + ' · صح ' + digits(r.s || 0) + ' من ٣ أيام'));
+    li.append(span('wa', 'آية ' + digits(n)), span('ww', ay.u[k - 1].split('|')[0]), span('wc', 'غلطت ' + times(r.c)));
     const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'سمّعها';
     b.onclick = () => { closeWeak(); tasmeeRange(n, n); };
     li.appendChild(b); list.appendChild(li);
@@ -896,7 +892,7 @@ function hzJudge() {
   if (hz) hz.miss = null;
   if (!hz || hz.done || (hz.review && hz.revDone) || tracker.pe < words.length) return;
   for (const i of tracker.flush()) noteMiss(i);
-  if (!hz.review && hz.fails > 0) words.forEach((_, i) => { if (tracker.st[i] === 'ok') clearWeak(i); });
+  words.forEach((_, i) => { if (tracker.st[i] === 'ok') clearWeak(i); });
   const bad = badCount();
   if (hz.review) hzReviewEnd(bad);
   else if (bad || hints) hzFail(bad);
