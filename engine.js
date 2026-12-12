@@ -90,16 +90,20 @@
   // نفس الكلمة؟ مطابقة تامة، أو تسامح بسيط بالكلمات الطويلة بس (أخطاء التعرف على الصوت)
   function subseq(a, b) { var k = 0; for (var i = 0; i < b.length && k < a.length; i++) if (b[i] === a[k]) k++; return k === a.length; }
 
+  // كلمات التعرف على الصوت يسمعها غلط دايماً
+  var SOUND = { 'هدي': ['دم', 'هدا'], 'وهدي': ['ودم', 'وهدا'] };
   function same(a, b) {
     if (a === b) return true;
-    if (a.charAt(0) === '~') return !!MUQ[b] && subseq(a.slice(1), b);
+    if (b.charAt(0) === '^') { b = b.slice(1); return a === b || (a.charAt(0) === '~' && subseq(a.slice(1), b)); }
+    if (a.charAt(0) === '~') return false;
+    if (SOUND[b] && SOUND[b].indexOf(a) >= 0) return true;
     var h = a.indexOf('#');
     if (h >= 0) { var pre = a.slice(0, h), L = NUM[a.slice(h + 1)] || []; for (var q = 0; q < L.length; q++) if (pre + L[q] === b) return true; return false; }
     if (Math.min(a.length, b.length) < 5) return false;
     return 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.8;
   }
 
-  var C = { SUB: 1, SKIP_OPEN: 1.2, SKIP_EXT: 0.4, EXTRA_OPEN: 1.0, EXTRA_EXT: 0.6, JOIN: 0.1, END: 0.7 };
+  var C = { SUB: 1, SKIP_OPEN: 1.2, SKIP_EXT: 0.4, EXTRA_OPEN: 1.0, EXTRA_EXT: 0.6, JOIN: 0.1, END: 0.7, MUQ: 0.3, MUQ_EXT: 0.1 };
   var special = function (a) { return a.indexOf('#') >= 0 || a.indexOf('~') >= 0; };
   var INF = 1e9;
 
@@ -133,6 +137,15 @@
       if (special(T[i])) for (j = 1; j < n; j++) if (same(T[i], keys[start + j - 1] + keys[start + j])) eqs[i * n + j] = 1;
     }
 
+    // «الم» وأخواتها: التعرف نادراً يكتبها صح، فأي كلام مكانها ينحسب (مو الكلمات اللي بعدها)
+    var mq = null;
+    for (j = 0; j < n; j++) if (keys[start + j].charAt(0) === '^') {
+      mq = mq || {};
+      var fr = new Uint8Array(m), nx1 = keys[start + j + 1], nx2 = keys[start + j + 2];
+      for (i = 0; i < m; i++) fr[i] = (nx1 !== undefined && same(T[i], nx1)) || (nx2 !== undefined && same(T[i], nx2)) ? 0 : 1;
+      mq[j] = fr;
+    }
+
     M[0] = 0;
     for (j = 1; j <= n; j++) {
       if (j === 1) { D[j] = C.SKIP_OPEN; bD[j] = 0; } else { D[j] = D[j - 1] + C.SKIP_EXT; bD[j] = 1; }
@@ -154,6 +167,13 @@
         if (j >= 2 && eqs[(i - 1) * n + j - 1]) {
           var y3 = pr + j - 2, v3 = Math.min(M[y3], D[y3], I[y3]) + C.JOIN;
           if (v3 < best) { best = v3; bs = M[y3] <= D[y3] && M[y3] <= I[y3] ? 0 : D[y3] <= I[y3] ? 1 : 2; kd = 2; }
+        }
+        if (mq && mq[j - 1]) {
+          var fr2 = mq[j - 1];
+          for (var ka = 1; ka <= 4 && ka <= i && fr2[i - ka]; ka++) {
+            var y4 = (i - ka) * W + j - 1, v4 = Math.min(M[y4], D[y4], I[y4]) + C.MUQ + C.MUQ_EXT * (ka - 1);
+            if (v4 < best) { best = v4; bs = M[y4] <= D[y4] && M[y4] <= I[y4] ? 0 : D[y4] <= I[y4] ? 1 : 2; kd = 10 + ka; }
+          }
         }
         M[x] = best; bM[x] = bs; kM[x] = kd;
         // D: كلمة من النص انطافت
@@ -185,7 +205,8 @@
       var y = i * W + j;
       if (s === 0) {
         var kk = kM[y]; s = bM[y];
-        if (kk === 1) { ops.push({ t: 'ok', i: i - 1, j: j - 1, mg: 1 }); i -= 2; j--; }
+        if (kk === 1) { ops.push({ t: 'ok', i: i - 1, j: j - 1, i0: i - 2 }); i -= 2; j--; }
+        else if (kk >= 10) { ops.push({ t: 'ok', i: i - 1, j: j - 1, i0: i - (kk - 10) }); i -= kk - 10; j--; }
         else if (kk === 2) { ops.push({ t: 'ok', i: i - 1, j: j - 1 }, { t: 'ok', i: i - 1, j: j - 2 }); i--; j -= 2; }
         else { ops.push({ t: eq[(i - 1) * n + j - 1] ? 'ok' : 'wrong', i: i - 1, j: j - 1 }); i--; j--; }
       }
@@ -200,7 +221,7 @@
       var P = 0;
       while (P < ops.length && !(ops[P].i !== undefined && ops[P].i >= upto)) P++;
       used = upto;
-      if (P < ops.length && ops[P].mg && ops[P].i - 1 < upto) { used = ops[P].i + 1; P++; } // كلمتين انضمت: لا نقسمها
+      if (P < ops.length && ops[P].i0 !== undefined && ops[P].i0 < upto) { used = ops[P].i + 1; P++; } // كلمات انضمت: لا نقسمها
       ops = ops.slice(0, P);
       while (ops.length && ops[ops.length - 1].t === 'skip') ops.pop();
       bestJ = 0; for (k = 0; k < ops.length; k++) if (ops[k].j !== undefined && ops[k].j + 1 > bestJ) bestJ = ops[k].j + 1;
@@ -373,5 +394,11 @@
     return c;
   };
 
-  g.Tasmee = { norm: norm, prep: prep, same: same, alignRun: alignRun, Tracker: Tracker };
+  // كلمة النص -> مفتاح المقارنة. الحروف المقطعة (مكتوبة حروف بدون همزة مثل «الم») تاخذ ^ قدامها،
+  // عشان ما تختلط مع «ألم تعلم» أو «المرء»
+  function key(raw) {
+    var x = norm(raw), bare = String(raw).replace(DIAC, '');
+    return MUQ[x] && bare === x ? '^' + x : x;
+  }
+  g.Tasmee = { norm: norm, key: key, prep: prep, same: same, alignRun: alignRun, Tracker: Tracker };
 })(typeof window !== 'undefined' ? window : globalThis);
